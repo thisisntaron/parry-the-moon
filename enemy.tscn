@@ -1,0 +1,19 @@
+[gd_scene format=3 uid="uid://dimnk2pl5hbmp"]
+
+[ext_resource type="Script" uid="uid://genkx7r432hy" path="res://enemy.gd" id="1_7k104"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_54261"]
+size = Vector2(16, 16)
+
+[node name="Enemy" type="Area2D" unique_id=1943824860]
+script = ExtResource("1_7k104")
+
+[node name="ColorRect" type="ColorRect" parent="." unique_id=1113964873]
+offset_left = -8.0
+offset_top = -8.0
+offset_right = 8.0
+offset_bottom = 8.0
+color = Color(0.8495599, 3.2969565e-06, 1.540184e-06, 1)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=500757333]
+shape = SubResource("RectangleShape2D_54261")

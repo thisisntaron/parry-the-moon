@@ -1,6 +1,7 @@
 [gd_scene format=3 uid="uid://c0psgxcakbvi"]
 
 [ext_resource type="PackedScene" uid="uid://ks3bjy2nrdh2" path="res://player.tscn" id="1_ig7tw"]
+[ext_resource type="PackedScene" uid="uid://dimnk2pl5hbmp" path="res://enemy.tscn" id="2_0xm2m"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_54261"]
 size = Vector2(360, 200)
@@ -8,7 +9,7 @@ size = Vector2(360, 200)
 [node name="Main" type="Node2D" unique_id=751996347]
 
 [node name="ground" type="StaticBody2D" parent="." unique_id=1504642128]
-position = Vector2(90, 300)
+position = Vector2(90, 380)
 
 [node name="ColorRect" type="ColorRect" parent="ground" unique_id=1907584939]
 offset_left = -180.0
@@ -46,3 +47,5 @@ offset_bottom = -172.0
 
 [node name="Player" parent="." unique_id=1042430367 instance=ExtResource("1_ig7tw")]
 position = Vector2(90, 270)
+
+[node name="Enemy" parent="." unique_id=1943824860 instance=ExtResource("2_0xm2m")]

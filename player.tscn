@@ -5,6 +5,9 @@
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_54261"]
 size = Vector2(16, 16)
 
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_7jeox"]
+size = Vector2(40, 20)
+
 [node name="Player" type="CharacterBody2D" unique_id=1042430367]
 script = ExtResource("1_4flbx")
 
@@ -21,4 +24,16 @@ shape = SubResource("RectangleShape2D_54261")
 [node name="Camera2D" type="Camera2D" parent="." unique_id=1668695833]
 position = Vector2(0, -60)
 
-[node name="Node2D" type="Node2D" parent="." unique_id=976252445]
+[node name="Arc" type="ColorRect" parent="." unique_id=2051257105]
+visible = false
+offset_left = -18.0
+offset_top = -22.0
+offset_right = 18.0
+offset_bottom = -18.0
+color = Color(0.9999855, 1.0039216, 0.9999855, 1)
+
+[node name="ParryZone" type="Area2D" parent="." unique_id=1840843598]
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="ParryZone" unique_id=2076656012]
+position = Vector2(0, -14)
+shape = SubResource("RectangleShape2D_7jeox")
