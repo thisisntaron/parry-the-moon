@@ -33,7 +33,12 @@ func _check_contact() -> void:
 			player = area.get_parent()
 
 	if player != null and player.state == player.State.PARRY:
-		_resolve("Parried!", Color("e8c547"))
+		if player.parry_is_perfect():
+			player.boost(player.perfect_boost)
+			_resolve("Perfect parry!", Color("6fe07a"))
+		else:
+			player.boost(player.normal_boost)
+			_resolve("Parried", Color("e8c547"))
 	elif player != null and player.state == player.State.GUARD:
 		_resolve("Guarded", Color("4f8fd6"))
 	else:
