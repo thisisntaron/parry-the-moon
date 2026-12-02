@@ -1,0 +1,23 @@
+[gd_scene format=3 uid="uid://bxuk20bfqmkg3"]
+
+[ext_resource type="Script" uid="uid://rrd0rd6opdrx" path="res://tilt_test.gd" id="1_juisi"]
+
+[node name="TiltTest" type="Node2D" unique_id=1862404027]
+script = ExtResource("1_juisi")
+
+[node name="Background" type="ColorRect" parent="." unique_id=1180829251]
+offset_right = 180.0
+offset_bottom = 320.0
+color = Color(0.6, 0, 0.21960784, 1)
+
+[node name="Marker" type="ColorRect" parent="." unique_id=67359011]
+offset_right = 16.0
+offset_bottom = 16.0
+
+[node name="Status" type="Label" parent="." unique_id=747934698]
+offset_right = 40.0
+offset_bottom = 23.0
+
+[node name="Numbers" type="Label" parent="." unique_id=86233244]
+offset_right = 40.0
+offset_bottom = 23.0
