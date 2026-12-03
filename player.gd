@@ -10,7 +10,7 @@ enum State { READY, PARRY, GUARD, COOLDOWN }
 @export var perfect_boost := 500.0  # upward speed from a perfect parry
 @export var normal_boost := 300.0   # upward speed from a late parry
 @export var steer_speed := 260.0    # top sideways speed in pixels per second
-@export var max_tilt := 20.0        # degrees of lean (past the dead zone) for full speed
+@export var max_tilt := 15.0        # degrees of lean (past the dead zone) for full speed
 @export var dead_zone := 4.0        # degrees of lean near level that count as level
 @export var world_width := 180.0    # screen width, used to wrap around the edges
 
