@@ -1,7 +1,7 @@
 [gd_scene format=3 uid="uid://c0psgxcakbvi"]
 
 [ext_resource type="PackedScene" uid="uid://ks3bjy2nrdh2" path="res://player.tscn" id="1_ig7tw"]
-[ext_resource type="PackedScene" uid="uid://dimnk2pl5hbmp" path="res://enemy.tscn" id="2_0xm2m"]
+[ext_resource type="Script" uid="uid://b10r1y8oxxxch" path="res://spawner.gd" id="2_0xm2m"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_54261"]
 size = Vector2(360, 200)
@@ -48,4 +48,5 @@ offset_bottom = -172.0
 [node name="Player" parent="." unique_id=1042430367 instance=ExtResource("1_ig7tw")]
 position = Vector2(90, 270)
 
-[node name="Enemy" parent="." unique_id=1943824860 instance=ExtResource("2_0xm2m")]
+[node name="Spawner" type="Node2D" parent="." unique_id=566249812]
+script = ExtResource("2_0xm2m")
