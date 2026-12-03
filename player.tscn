@@ -23,6 +23,8 @@ shape = SubResource("RectangleShape2D_54261")
 
 [node name="Camera2D" type="Camera2D" parent="." unique_id=1668695833]
 position = Vector2(0, -60)
+limit_left = 0
+limit_right = 100
 
 [node name="Arc" type="ColorRect" parent="." unique_id=2051257105]
 visible = false
@@ -37,3 +39,7 @@ color = Color(0.9999855, 1.0039216, 0.9999855, 1)
 [node name="CollisionShape2D" type="CollisionShape2D" parent="ParryZone" unique_id=2076656012]
 position = Vector2(0, -14)
 shape = SubResource("RectangleShape2D_7jeox")
+
+[node name="Hint" type="Label" parent="." unique_id=500645313]
+offset_right = 40.0
+offset_bottom = 23.0
