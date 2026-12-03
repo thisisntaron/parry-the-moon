@@ -5,8 +5,10 @@ enum Run { WAITING, FLYING, OVER }
 
 const GRAY := Color("555566")
 
-@export var gravity := 400.0        # how fast he speeds up downward
-@export var launch_speed := 600.0   # how fast he leaves the ground
+@export var gravity := 400.0        # how fast he slows down while rising
+@export var fall_gravity := 260.0   # how fast he speeds up while falling (lower is floatier)
+@export var launch_speed := 900.0   # how fast he leaves the ground
+@export var max_fall_speed := 420.0 # he never falls faster than this, so landings stay possible
 @export var parry_window := 0.15    # seconds a parry stays active
 @export var perfect_window := 0.06  # the first slice of the window that counts as perfect
 @export var cooldown_time := 0.25   # lockout after a missed parry or a guard
@@ -15,16 +17,19 @@ const GRAY := Color("555566")
 @export var steer_speed := 260.0    # top sideways speed in pixels per second
 @export var max_tilt := 15.0        # degrees of lean (past the dead zone) for full speed
 @export var dead_zone := 4.0        # degrees of lean near level that count as level
-@export var world_width := 180.0    # screen width, used to wrap around the edges
 @export var max_hearts := 3         # hits he can take before he is disarmed
-@export var guard_slow := 0.3       # share of upward speed a guard costs
-@export var hit_slow := 0.3         # share of upward speed a hit costs
 @export var blink_time := 0.5       # seconds he blinks after a hit
 @export var pixels_per_meter := 10.0   # how many pixels of climbing count as 1 m
 @export var restart_delay := 0.6    # seconds after landing before a tap restarts
+@export var rise_look := -75.0      # camera sits this far above him while he rises (negative is up)
+@export var fall_look := 75.0       # camera sits this far below him while he falls
+@export var look_speed := 5.0       # how quickly the camera swings between the two
+@export var zone_size := Vector2(40, 40)   # the parry zone: wide and tall, centered a bit below him
+@export var zone_center := 12.0     # how far below his middle the zone's center sits
 
 static var best_height := 0         # best height this session, survives restarts
 
+var world_width := 180.0  # screen width, read from Project Settings, used for wrapping
 var state := State.READY
 var run := Run.WAITING
 var timer := 0.0
@@ -42,6 +47,7 @@ var heart_icons: Array = []
 
 @onready var square: ColorRect = $ColorRect
 @onready var arc: ColorRect = $Arc
+@onready var camera: Camera2D = $Camera2D
 @onready var hint: Label = $Hint
 @onready var heart1: ColorRect = $HUD/Heart1
 @onready var heart2: ColorRect = $HUD/Heart2
@@ -53,8 +59,25 @@ func _ready() -> void:
 	add_to_group("player")
 	$ParryZone.add_to_group("parry_zone")
 	hearts = max_hearts
-	start_y = position.y
 	base_color = square.color
+
+	# Everything about the screen size comes from Project Settings, so resizing is one change.
+	var screen := get_viewport_rect().size
+	world_width = screen.x
+	position.x = world_width / 2.0
+	start_y = position.y
+	camera.limit_left = 0
+	camera.limit_right = int(world_width)
+
+	# The parry zone sits below his feet, with a see-through box that shows it while active.
+	var zone_shape := RectangleShape2D.new()
+	zone_shape.size = zone_size
+	$ParryZone/CollisionShape2D.shape = zone_shape
+	$ParryZone/CollisionShape2D.position = Vector2(0.0, zone_center)
+	var zone_bottom := zone_center + zone_size.y / 2.0
+	arc.color = Color(1.0, 0.9, 0.4, 0.5)
+	arc.position = Vector2(-zone_size.x / 2.0, 8.0)
+	arc.size = Vector2(zone_size.x, zone_bottom - 8.0)
 
 	hint.add_theme_font_size_override("font_size", 10)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -71,12 +94,12 @@ func _ready() -> void:
 	height_label.add_theme_font_size_override("font_size", 10)
 	height_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	height_label.size = Vector2(70, 14)
-	height_label.position = Vector2(104, 4)
+	height_label.position = Vector2(screen.x - 76.0, 4)
 	message.add_theme_font_size_override("font_size", 12)
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	message.size = Vector2(160, 90)
-	message.position = Vector2(10, 100)
+	message.position = Vector2((screen.x - 160.0) / 2.0, screen.y * 0.31)
 	message.visible = false
 
 	if OS.has_feature("web"):
@@ -96,7 +119,8 @@ func _physics_process(delta: float) -> void:
 		return
 
 	if not is_on_floor():
-		velocity.y += gravity * delta
+		var pull := gravity if velocity.y < 0.0 else fall_gravity
+		velocity.y = minf(velocity.y + pull * delta, max_fall_speed)
 		velocity.x = _get_steer() * steer_speed
 	else:
 		velocity.x = 0.0
@@ -115,6 +139,7 @@ func _physics_process(delta: float) -> void:
 
 	_update_state(delta)
 	_update_blink(delta)
+	_update_camera(delta)
 	_update_hint()
 	_update_hud()
 
@@ -162,6 +187,15 @@ func _end_run() -> void:
 func is_flying() -> bool:
 	return run == Run.FLYING
 
+# True while he is coming down. Enemies only matter then: going up, he passes through them.
+func is_falling() -> bool:
+	return run == Run.FLYING and velocity.y >= 0.0
+
+# Look up while he climbs, look down while he falls so he can see what he is landing on.
+func _update_camera(delta: float) -> void:
+	var target := fall_look if is_falling() else rise_look
+	camera.position.y = lerpf(camera.position.y, target, minf(look_speed * delta, 1.0))
+
 func _update_state(delta: float) -> void:
 	timer -= delta
 	match state:
@@ -204,26 +238,18 @@ func parry_is_perfect() -> bool:
 func boost(strength: float) -> void:
 	velocity.y = minf(velocity.y, -strength)
 
-# Called by an enemy that got through: lose a heart and some speed.
+# Called by an enemy that got through: lose a heart.
 func take_hit() -> void:
 	if run != Run.FLYING:
 		return
 	hearts = maxi(hearts - 1, 0)
-	_slow(hit_slow)
 	blink_timer = blink_time
 	if hearts == 0 and state == State.READY:
 		square.color = GRAY
 
-# Called by an enemy that hit his guard: keep the heart, lose some speed.
+# Called by an enemy that landed on his guard: he keeps the heart but gets no bounce.
 func guard_hit() -> void:
-	if run != Run.FLYING:
-		return
-	_slow(guard_slow)
-
-# Cost some climbing speed. Never touches a fall, so it cannot help him.
-func _slow(share: float) -> void:
-	if velocity.y < 0.0:
-		velocity.y *= 1.0 - share
+	pass
 
 func _update_blink(delta: float) -> void:
 	if blink_timer > 0.0:

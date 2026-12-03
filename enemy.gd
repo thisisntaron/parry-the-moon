@@ -19,7 +19,7 @@ const COLORS := {
 }
 
 @export var kind := Kind.CRITTER
-@export var wake_distance := 260.0   # how far below it he can be before it wakes
+@export var wake_distance := 260.0   # how close he must be (up or down) for it to notice him
 @export var drift_speed := 30.0      # critter: how fast it floats up
 @export var windup_time := 0.6       # frog: pause before the leap
 @export var leap_speed := 200.0      # frog: how fast it leaps
@@ -57,33 +57,37 @@ func _physics_process(delta: float) -> void:
 		return
 
 	var below: float = player.global_position.y - global_position.y   # positive when he is under it
+	var falling: bool = player.is_falling()
+	# Enemies only notice him while he is coming down and close.
+	var alert: bool = falling and absf(below) < wake_distance
 	match kind:
 		Kind.CRITTER:
-			_critter(delta, below)
+			_critter(delta, alert)
 		Kind.FROG:
-			_frog(delta, below, player)
+			_frog(delta, alert, player)
 		Kind.IMP:
-			_imp(delta, below, player)
+			_imp(delta, alert, player)
 		Kind.ROCK:
-			_rock(delta)
+			_rock(delta, player)
 
-	if not resolved:
+	# Going up he passes through everything. Only a falling him can land on or get hit by them.
+	if not resolved and falling:
 		_check_contact()
 
 
 # Shell critter: sleeps on its ledge, then drifts slowly upward.
-func _critter(delta: float, below: float) -> void:
-	if not awake and below < wake_distance:
+func _critter(delta: float, alert: bool) -> void:
+	if not awake and alert:
 		awake = true
 	if awake:
 		position.y -= drift_speed * delta
 
 
 # Spring frog: wakes, flickers while it crouches, then leaps where he is heading.
-func _frog(delta: float, below: float, player) -> void:
+func _frog(delta: float, alert: bool, player) -> void:
 	match phase:
 		Phase.SLEEP:
-			if below < wake_distance:
+			if alert:
 				phase = Phase.WINDUP
 				timer = windup_time
 		Phase.WINDUP:
@@ -101,9 +105,10 @@ func _frog(delta: float, below: float, player) -> void:
 				queue_free()
 
 
-# Slingshot imp: while he is close, throws a rock now and then.
-func _imp(delta: float, below: float, player) -> void:
-	if absf(below) > wake_distance:
+# Slingshot imp: while he is falling nearby, throws a rock now and then.
+func _imp(delta: float, alert: bool, player) -> void:
+	if not alert:
+		rect.color = base_color
 		return
 	timer -= delta
 	rect.color = base_color.lightened(0.5) if timer < 0.3 else base_color   # warning flash
@@ -121,11 +126,12 @@ func _throw_rock(player) -> void:
 
 
 # A rock just flies straight until it leaves the screen.
-func _rock(delta: float) -> void:
+func _rock(delta: float, player) -> void:
 	global_position += velocity * delta
 	timer += delta
-	if timer > 4.0 or global_position.x < -20.0 or global_position.x > 200.0:
+	if timer > 4.0 or global_position.x < -20.0 or global_position.x > player.world_width + 20.0:
 		queue_free()
+
 
 
 # Direction toward where he will be when something of this speed arrives.
