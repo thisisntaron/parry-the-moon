@@ -9,8 +9,8 @@ enum State { READY, PARRY, GUARD, COOLDOWN }
 @export var cooldown_time := 0.25   # lockout after a missed parry or a guard
 @export var perfect_boost := 500.0  # upward speed from a perfect parry
 @export var normal_boost := 300.0   # upward speed from a late parry
-@export var steer_speed := 220.0    # top sideways speed in pixels per second
-@export var max_tilt := 30.0        # degrees of lean (past the dead zone) for full speed
+@export var steer_speed := 260.0    # top sideways speed in pixels per second
+@export var max_tilt := 20.0        # degrees of lean (past the dead zone) for full speed
 @export var dead_zone := 4.0        # degrees of lean near level that count as level
 @export var world_width := 180.0    # screen width, used to wrap around the edges
 
@@ -122,7 +122,7 @@ func boost(strength: float) -> void:
 func _update_hint() -> void:
 	hint.visible = is_on_floor()
 	if tilt == null:
-		hint.text = "Tap or press L to launch\nArrow keys steer"
+		hint.text = "Tap or press Up to launch\nArrow keys steer"
 		return
 	match str(tilt.state):
 		"needs-tap":
