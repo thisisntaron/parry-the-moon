@@ -24,7 +24,7 @@ shape = SubResource("RectangleShape2D_54261")
 [node name="Camera2D" type="Camera2D" parent="." unique_id=1668695833]
 position = Vector2(0, -60)
 limit_left = 0
-limit_right = 100
+limit_right = 180
 
 [node name="Arc" type="ColorRect" parent="." unique_id=2051257105]
 visible = false
