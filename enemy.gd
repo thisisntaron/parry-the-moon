@@ -17,6 +17,10 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	# Only move while a run is in progress.
+	var player = get_tree().get_first_node_in_group("player")
+	if player != null and not player.is_flying():
+		return
 	if resolved:
 		return
 	if grace > 0:
@@ -40,10 +44,12 @@ func _check_contact() -> void:
 			player.boost(player.normal_boost)
 			_resolve("Parried", Color("e8c547"))
 	elif player != null and player.state == player.State.GUARD:
+		player.guard_hit()
 		_resolve("Guarded", Color("4f8fd6"))
 	else:
 		for body in get_overlapping_bodies():
 			if body.is_in_group("player"):
+				body.take_hit()
 				_resolve("Hit!", Color.WHITE)
 
 

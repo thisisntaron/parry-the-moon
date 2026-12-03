@@ -43,3 +43,25 @@ shape = SubResource("RectangleShape2D_7jeox")
 [node name="Hint" type="Label" parent="." unique_id=500645313]
 offset_right = 40.0
 offset_bottom = 23.0
+
+[node name="HUD" type="CanvasLayer" parent="." unique_id=1219764332]
+
+[node name="Heart1" type="ColorRect" parent="HUD" unique_id=1520903181]
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="Heart2" type="ColorRect" parent="HUD" unique_id=1092141691]
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="Heart3" type="ColorRect" parent="HUD" unique_id=1264761073]
+offset_right = 40.0
+offset_bottom = 40.0
+
+[node name="HeightLabel" type="Label" parent="HUD" unique_id=2017954956]
+offset_right = 40.0
+offset_bottom = 23.0
+
+[node name="Message" type="Label" parent="HUD" unique_id=489383214]
+offset_right = 40.0
+offset_bottom = 23.0

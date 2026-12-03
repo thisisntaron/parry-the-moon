@@ -1,6 +1,9 @@
 extends CharacterBody2D
 
 enum State { READY, PARRY, GUARD, COOLDOWN }
+enum Run { WAITING, FLYING, OVER }
+
+const GRAY := Color("555566")
 
 @export var gravity := 400.0        # how fast he speeds up downward
 @export var launch_speed := 600.0   # how fast he leaves the ground
@@ -13,46 +16,107 @@ enum State { READY, PARRY, GUARD, COOLDOWN }
 @export var max_tilt := 15.0        # degrees of lean (past the dead zone) for full speed
 @export var dead_zone := 4.0        # degrees of lean near level that count as level
 @export var world_width := 180.0    # screen width, used to wrap around the edges
+@export var max_hearts := 3         # hits he can take before he is disarmed
+@export var guard_slow := 0.3       # share of upward speed a guard costs
+@export var hit_slow := 0.3         # share of upward speed a hit costs
+@export var blink_time := 0.5       # seconds he blinks after a hit
+@export var pixels_per_meter := 10.0   # how many pixels of climbing count as 1 m
+@export var restart_delay := 0.6    # seconds after landing before a tap restarts
+
+static var best_height := 0         # best height this session, survives restarts
 
 var state := State.READY
+var run := Run.WAITING
 var timer := 0.0
 var base_color := Color.WHITE
 var tilt = null           # the browser's window.ptmTilt object, or null when not in a browser
 var tilt_zero := 0.0      # the lean angle that counts as level
 var just_launched := false
+var hearts := 3
+var start_y := 0.0        # his height on the ground, to measure the climb from
+var max_rise := 0.0       # the highest he has climbed this run, in pixels
+var left_ground := false  # becomes true once he is off the ground after launch
+var blink_timer := 0.0
+var over_timer := 0.0
+var heart_icons: Array = []
 
 @onready var square: ColorRect = $ColorRect
 @onready var arc: ColorRect = $Arc
 @onready var hint: Label = $Hint
+@onready var heart1: ColorRect = $HUD/Heart1
+@onready var heart2: ColorRect = $HUD/Heart2
+@onready var heart3: ColorRect = $HUD/Heart3
+@onready var height_label: Label = $HUD/HeightLabel
+@onready var message: Label = $HUD/Message
 
 func _ready() -> void:
 	add_to_group("player")
 	$ParryZone.add_to_group("parry_zone")
+	hearts = max_hearts
+	start_y = position.y
 	base_color = square.color
+
 	hint.add_theme_font_size_override("font_size", 10)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.size = Vector2(150, 40)
 	hint.position = Vector2(-75, -100)
+
+	heart_icons = [heart1, heart2, heart3]
+	for i in heart_icons.size():
+		var icon: ColorRect = heart_icons[i]
+		icon.color = Color("e0405a")
+		icon.size = Vector2(10, 10)
+		icon.position = Vector2(6 + i * 14, 6)
+	height_label.add_theme_font_size_override("font_size", 10)
+	height_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	height_label.size = Vector2(70, 14)
+	height_label.position = Vector2(104, 4)
+	message.add_theme_font_size_override("font_size", 12)
+	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	message.size = Vector2(160, 90)
+	message.position = Vector2(10, 100)
+	message.visible = false
+
 	if OS.has_feature("web"):
 		tilt = JavaScriptBridge.get_interface("ptmTilt")
 	_set_state(State.READY, 0.0)
 
 func _physics_process(delta: float) -> void:
 	just_launched = false
+	var tapped := Input.is_action_just_pressed("launch") or Input.is_action_just_pressed("parry")
+
+	# After landing: wait a moment, then a tap starts a fresh run.
+	if run == Run.OVER:
+		over_timer -= delta
+		if tapped and over_timer <= 0.0:
+			get_tree().reload_current_scene()
+		_update_hud()
+		return
+
 	if not is_on_floor():
 		velocity.y += gravity * delta
 		velocity.x = _get_steer() * steer_speed
 	else:
 		velocity.x = 0.0
-		var wants_launch := Input.is_action_just_pressed("launch") or Input.is_action_just_pressed("parry")
-		if wants_launch and _controls_ready():
+		if run == Run.WAITING and tapped and _controls_ready():
 			_launch()
 
 	move_and_slide()
 	position.x = wrapf(position.x, 0.0, world_width)
+
+	if run == Run.FLYING:
+		max_rise = maxf(max_rise, start_y - position.y)
+		if not left_ground:
+			left_ground = not is_on_floor()
+		elif is_on_floor():
+			_end_run()
+
 	_update_state(delta)
+	_update_blink(delta)
 	_update_hint()
+	_update_hud()
 
 # Sideways input from -1 (full left) to 1 (full right). Keys win over tilt.
 func _get_steer() -> float:
@@ -74,14 +138,36 @@ func _controls_ready() -> bool:
 func _launch() -> void:
 	velocity.y = -launch_speed
 	just_launched = true
+	run = Run.FLYING
+	left_ground = false
+	max_rise = 0.0
+	start_y = position.y
 	if tilt != null:
 		tilt_zero = float(tilt.gamma)   # however he holds the phone now is "level"
+
+func _end_run() -> void:
+	run = Run.OVER
+	over_timer = restart_delay
+	velocity = Vector2.ZERO
+	blink_timer = 0.0
+	square.visible = true
+	arc.visible = false
+	var height := int(max_rise / pixels_per_meter)
+	var new_best := height > best_height
+	if new_best:
+		best_height = height
+	message.text = "Run over\nHeight: %d m\nBest: %d m%s\nTap to go again" % [height, best_height, " (new!)" if new_best else ""]
+	message.visible = true
+
+func is_flying() -> bool:
+	return run == Run.FLYING
 
 func _update_state(delta: float) -> void:
 	timer -= delta
 	match state:
 		State.READY:
-			if Input.is_action_just_pressed("parry") and not just_launched:
+			var can_parry := run == Run.FLYING and hearts > 0 and not just_launched
+			if can_parry and Input.is_action_just_pressed("parry"):
 				_set_state(State.PARRY, parry_window)
 		State.PARRY:
 			if timer <= 0.0:
@@ -102,13 +188,13 @@ func _set_state(new_state: State, duration: float) -> void:
 	arc.visible = (state == State.PARRY)
 	match state:
 		State.READY:
-			square.color = base_color
+			square.color = base_color if hearts > 0 else GRAY   # gray means disarmed
 		State.PARRY:
 			square.color = Color("e8c547")
 		State.GUARD:
 			square.color = Color("4f8fd6")
 		State.COOLDOWN:
-			square.color = Color("555566")
+			square.color = GRAY
 
 # True while we are in the first slice of the parry window.
 func parry_is_perfect() -> bool:
@@ -118,9 +204,41 @@ func parry_is_perfect() -> bool:
 func boost(strength: float) -> void:
 	velocity.y = minf(velocity.y, -strength)
 
-# The message above his head while he stands on the ground.
+# Called by an enemy that got through: lose a heart and some speed.
+func take_hit() -> void:
+	if run != Run.FLYING:
+		return
+	hearts = maxi(hearts - 1, 0)
+	_slow(hit_slow)
+	blink_timer = blink_time
+	if hearts == 0 and state == State.READY:
+		square.color = GRAY
+
+# Called by an enemy that hit his guard: keep the heart, lose some speed.
+func guard_hit() -> void:
+	if run != Run.FLYING:
+		return
+	_slow(guard_slow)
+
+# Cost some climbing speed. Never touches a fall, so it cannot help him.
+func _slow(share: float) -> void:
+	if velocity.y < 0.0:
+		velocity.y *= 1.0 - share
+
+func _update_blink(delta: float) -> void:
+	if blink_timer > 0.0:
+		blink_timer -= delta
+		square.visible = blink_timer <= 0.0 or int(blink_timer * 20.0) % 2 == 0
+
+func _update_hud() -> void:
+	for i in heart_icons.size():
+		heart_icons[i].visible = i < hearts
+	var rise := maxf(start_y - position.y, 0.0) if run == Run.FLYING else 0.0
+	height_label.text = "%d m" % int(rise / pixels_per_meter)
+
+# The message above his head while he waits on the ground.
 func _update_hint() -> void:
-	hint.visible = is_on_floor()
+	hint.visible = (run == Run.WAITING)
 	if tilt == null:
 		hint.text = "Tap or press Up to launch\nArrow keys steer"
 		return
