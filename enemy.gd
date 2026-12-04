@@ -1,7 +1,7 @@
 class_name Enemy
 extends Area2D
 
-enum Kind { CRITTER, FROG, IMP, ROCK }
+enum Kind { CRITTER, FROG, IMP, ROCK, BIRD, JET, ROCKET, ALIEN, SHIP }
 enum Phase { SLEEP, WINDUP, LEAP }
 
 # Placeholder look for each kind. Your pixel art replaces these later.
@@ -10,12 +10,27 @@ const SIZES := {
 	Kind.FROG: Vector2(14, 14),
 	Kind.IMP: Vector2(12, 16),
 	Kind.ROCK: Vector2(8, 8),
+	Kind.BIRD: Vector2(16, 10),
+	Kind.JET: Vector2(20, 8),
+	Kind.ROCKET: Vector2(10, 5),
+	Kind.ALIEN: Vector2(14, 14),
+	Kind.SHIP: Vector2(22, 12),
 }
 const COLORS := {
 	Kind.CRITTER: Color("7a9a3a"),
 	Kind.FROG: Color("9b59d0"),
 	Kind.IMP: Color("d94040"),
 	Kind.ROCK: Color("8a8a8a"),
+	Kind.BIRD: Color("c98b3c"),
+	Kind.JET: Color("6f8fb5"),
+	Kind.ROCKET: Color("ff6a2c"),
+	Kind.ALIEN: Color("3dd9b3"),
+	Kind.SHIP: Color("b8b0ff"),
+}
+
+# Real art for the kinds that have it. Kinds not listed here keep their colored square.
+const TEXTURES := {
+	Kind.ROCK: preload("res://art/rock.png"),
 }
 
 @export var kind := Kind.CRITTER
@@ -25,6 +40,13 @@ const COLORS := {
 @export var leap_speed := 200.0      # frog: how fast it leaps
 @export var throw_interval := 1.6    # imp: seconds between rocks
 @export var rock_speed := 110.0      # imp: how fast a rock flies
+@export var bird_speed := 70.0       # bird: how fast it flies across
+@export var ship_speed := 130.0      # rocket ship: how fast it flies across
+@export var weave_width := 40.0      # alien: how far it swings left and right
+@export var weave_speed := 2.0       # alien: how fast it swings
+@export var jet_interval := 2.4      # jet: seconds between rockets
+@export var rocket_speed := 130.0    # jet's rocket: how fast it flies
+@export var rocket_turn := 1.6       # jet's rocket: how fast it can turn toward him (radians per second)
 
 var resolved := false
 var awake := false
@@ -32,6 +54,10 @@ var phase := Phase.SLEEP
 var timer := 0.0
 var velocity := Vector2.ZERO
 var base_color := Color.WHITE
+var dir := 1.0           # bird and ship: 1 flies right, -1 flies left
+var home_x := 0.0        # alien: the middle of its swing
+var weave_t := 0.0
+var sprite: Sprite2D = null   # the art, when this kind has some
 
 @onready var rect: ColorRect = $ColorRect
 
@@ -45,8 +71,15 @@ func _ready() -> void:
 	var shape := RectangleShape2D.new()
 	shape.size = size
 	$CollisionShape2D.shape = shape
+	if TEXTURES.has(kind):
+		sprite = Sprite2D.new()
+		sprite.texture = TEXTURES[kind]
+		add_child(sprite)
+		rect.visible = false   # the square only comes back for the hit flash
 	if kind == Kind.IMP:
 		timer = throw_interval * 0.5   # the first rock comes sooner
+	if kind == Kind.JET:
+		timer = jet_interval * 0.5     # so does the first rocket
 
 
 func _physics_process(delta: float) -> void:
@@ -66,9 +99,19 @@ func _physics_process(delta: float) -> void:
 		Kind.FROG:
 			_frog(delta, alert, player)
 		Kind.IMP:
-			_imp(delta, alert, player)
+			_shooter(delta, alert, player, throw_interval, Kind.ROCK, rock_speed)
+		Kind.JET:
+			_shooter(delta, alert, player, jet_interval, Kind.ROCKET, rocket_speed)
 		Kind.ROCK:
 			_rock(delta, player)
+		Kind.ROCKET:
+			_rocket(delta, player)
+		Kind.BIRD:
+			_flyer(delta, alert, player, bird_speed)
+		Kind.SHIP:
+			_flyer(delta, alert, player, ship_speed)
+		Kind.ALIEN:
+			_alien(delta, alert)
 
 	# Going up he passes through everything. Only a falling him can land on or get hit by them.
 	if not resolved and falling:
@@ -100,29 +143,26 @@ func _frog(delta: float, alert: bool, player) -> void:
 				timer = 3.0
 		Phase.LEAP:
 			global_position += velocity * delta
+			global_position.x = wrapf(global_position.x, 0.0, player.world_width)   # leaves one edge, comes back the other
 			timer -= delta
 			if timer <= 0.0:
 				queue_free()
 
 
-# Slingshot imp: while he is falling nearby, throws a rock now and then.
-func _imp(delta: float, alert: bool, player) -> void:
+# Imp and jet: while he is falling nearby, shoot something at him now and then.
+func _shooter(delta: float, alert: bool, player, interval: float, shot_kind: int, shot_speed: float) -> void:
 	if not alert:
 		rect.color = base_color
 		return
 	timer -= delta
 	rect.color = base_color.lightened(0.5) if timer < 0.3 else base_color   # warning flash
 	if timer <= 0.0:
-		timer = throw_interval
-		_throw_rock(player)
-
-
-func _throw_rock(player) -> void:
-	var rock = load("res://enemy.tscn").instantiate()
-	rock.kind = Kind.ROCK
-	rock.velocity = _aim_at(player, rock_speed) * rock_speed
-	get_tree().current_scene.add_child(rock)
-	rock.global_position = global_position
+		timer = interval
+		var shot = load("res://enemy.tscn").instantiate()
+		shot.kind = shot_kind
+		shot.velocity = _aim_at(player, shot_speed) * shot_speed
+		get_tree().current_scene.add_child(shot)
+		shot.global_position = global_position
 
 
 # A rock just flies straight until it leaves the screen.
@@ -132,6 +172,35 @@ func _rock(delta: float, player) -> void:
 	if timer > 4.0 or global_position.x < -20.0 or global_position.x > player.world_width + 20.0:
 		queue_free()
 
+
+# A rocket bends toward him, but only so fast, so a sideways dodge can shake it.
+func _rocket(delta: float, player) -> void:
+	var want: Vector2 = (player.global_position - global_position).normalized()
+	var heading := velocity.normalized()
+	var turn := clampf(heading.angle_to(want), -rocket_turn * delta, rocket_turn * delta)
+	velocity = heading.rotated(turn) * rocket_speed
+	global_position += velocity * delta
+	timer += delta
+	if timer > 4.0 or global_position.x < -20.0 or global_position.x > player.world_width + 20.0:
+		queue_free()
+
+
+# Bird and rocket ship: hang in the sky until he comes near, then fly around the screen forever.
+func _flyer(delta: float, alert: bool, player, speed: float) -> void:
+	if not awake and alert:
+		awake = true
+	if awake:
+		global_position.x = wrapf(global_position.x + dir * speed * delta, 0.0, player.world_width)
+
+
+# Alien: hangs in the sky until he comes near, then swings left and right.
+func _alien(delta: float, alert: bool) -> void:
+	if not awake and alert:
+		awake = true
+		home_x = global_position.x
+	if awake:
+		weave_t += delta * weave_speed
+		global_position.x = home_x + sin(weave_t) * weave_width
 
 
 # Direction toward where he will be when something of this speed arrives.
@@ -167,6 +236,9 @@ func _check_contact() -> void:
 # Flash a color for a moment, then vanish for good.
 func _resolve(message: String, color: Color) -> void:
 	resolved = true
+	rect.visible = true
+	if sprite != null:
+		sprite.visible = false
 	rect.color = color
 	print(message)
 	await get_tree().create_timer(0.25).timeout

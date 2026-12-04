@@ -19,13 +19,16 @@ const GRAY := Color("555566")
 @export var dead_zone := 4.0        # degrees of lean near level that count as level
 @export var max_hearts := 3         # hits he can take before he is disarmed
 @export var blink_time := 0.5       # seconds he blinks after a hit
+@export var flash_time := 0.15      # seconds he is solid white right after a hit
+@export var hit_pop := 220.0        # upward kick from a hit (about 60 px of height)
+@export var ground_bounce := 500.0  # upward kick when he hits the ground with hearts left (costs one)
 @export var pixels_per_meter := 10.0   # how many pixels of climbing count as 1 m
 @export var restart_delay := 0.6    # seconds after landing before a tap restarts
 @export var rise_look := -75.0      # camera sits this far above him while he rises (negative is up)
 @export var fall_look := 75.0       # camera sits this far below him while he falls
-@export var look_speed := 5.0       # how quickly the camera swings between the two
 @export var zone_size := Vector2(40, 40)   # the parry zone: wide and tall, centered a bit below him
 @export var zone_center := 12.0     # how far below his middle the zone's center sits
+@export var look_speed := 5.0       # how quickly the camera swings between the two
 
 static var best_height := 0         # best height this session, survives restarts
 
@@ -42,6 +45,7 @@ var start_y := 0.0        # his height on the ground, to measure the climb from
 var max_rise := 0.0       # the highest he has climbed this run, in pixels
 var left_ground := false  # becomes true once he is off the ground after launch
 var blink_timer := 0.0
+var flash_timer := 0.0
 var over_timer := 0.0
 var heart_icons: Array = []
 
@@ -135,7 +139,11 @@ func _physics_process(delta: float) -> void:
 		if not left_ground:
 			left_ground = not is_on_floor()
 		elif is_on_floor():
-			_end_run()
+			if hearts > 0:
+				_hurt(ground_bounce)   # the ground counts as a hit, but he gets thrown back up
+				left_ground = false
+			else:
+				_end_run()
 
 	_update_state(delta)
 	_update_blink(delta)
@@ -175,6 +183,8 @@ func _end_run() -> void:
 	over_timer = restart_delay
 	velocity = Vector2.ZERO
 	blink_timer = 0.0
+	flash_timer = 0.0
+	_apply_color()
 	square.visible = true
 	arc.visible = false
 	var height := int(max_rise / pixels_per_meter)
@@ -220,15 +230,22 @@ func _set_state(new_state: State, duration: float) -> void:
 	state = new_state
 	timer = duration
 	arc.visible = (state == State.PARRY)
+	_apply_color()
+
+# The color his state calls for.
+func _state_color() -> Color:
 	match state:
-		State.READY:
-			square.color = base_color if hearts > 0 else GRAY   # gray means disarmed
 		State.PARRY:
-			square.color = Color("e8c547")
+			return Color("e8c547")
 		State.GUARD:
-			square.color = Color("4f8fd6")
+			return Color("4f8fd6")
 		State.COOLDOWN:
-			square.color = GRAY
+			return GRAY
+	return base_color if hearts > 0 else GRAY   # gray means disarmed
+
+# Solid white during the hit flash, otherwise the color of his state.
+func _apply_color() -> void:
+	square.color = Color.WHITE if flash_timer > 0.0 else _state_color()
 
 # True while we are in the first slice of the parry window.
 func parry_is_perfect() -> bool:
@@ -238,20 +255,30 @@ func parry_is_perfect() -> bool:
 func boost(strength: float) -> void:
 	velocity.y = minf(velocity.y, -strength)
 
-# Called by an enemy that got through: lose a heart.
+# Called by an enemy that got through: lose a heart, flash white, and pop upward.
+# Rising means he passes through enemies, so the pop is also a short safe moment.
 func take_hit() -> void:
 	if run != Run.FLYING:
 		return
+	_hurt(hit_pop)
+
+# Lose a heart, flash white, blink, and get kicked upward at this speed.
+func _hurt(pop: float) -> void:
 	hearts = maxi(hearts - 1, 0)
 	blink_timer = blink_time
-	if hearts == 0 and state == State.READY:
-		square.color = GRAY
+	flash_timer = flash_time
+	velocity.y = minf(velocity.y, -pop)
+	_apply_color()
 
 # Called by an enemy that landed on his guard: he keeps the heart but gets no bounce.
 func guard_hit() -> void:
 	pass
 
 func _update_blink(delta: float) -> void:
+	if flash_timer > 0.0:
+		flash_timer -= delta
+		if flash_timer <= 0.0:
+			_apply_color()
 	if blink_timer > 0.0:
 		blink_timer -= delta
 		square.visible = blink_timer <= 0.0 or int(blink_timer * 20.0) % 2 == 0
