@@ -113,8 +113,8 @@ func _physics_process(delta: float) -> void:
 		Kind.ALIEN:
 			_alien(delta, alert)
 
-	# Going up he passes through everything. Only a falling him can land on or get hit by them.
-	if not resolved and falling:
+	# A disarmed him just plummets: nothing can touch him any more.
+	if not resolved and falling and player.hearts > 0:
 		_check_contact()
 
 

@@ -9,14 +9,15 @@ const GRAY := Color("555566")
 @export var fall_gravity := 260.0   # how fast he speeds up while falling (lower is floatier)
 @export var launch_speed := 900.0   # how fast he leaves the ground
 @export var max_fall_speed := 420.0 # he never falls faster than this, so landings stay possible
+@export var plummet_speed := 650.0  # once disarmed, he drops this fast (nothing can touch him)
 @export var parry_window := 0.15    # seconds a parry stays active
 @export var perfect_window := 0.06  # the first slice of the window that counts as perfect
 @export var cooldown_time := 0.25   # lockout after a missed parry or a guard
 @export var perfect_boost := 500.0  # upward speed from a perfect parry
 @export var normal_boost := 300.0   # upward speed from a late parry
 @export var steer_speed := 260.0    # top sideways speed in pixels per second
-@export var max_tilt := 15.0        # degrees of lean (past the dead zone) for full speed
-@export var dead_zone := 4.0        # degrees of lean near level that count as level
+@export var max_tilt := 8.0        # degrees of lean (past the dead zone) for full speed
+@export var dead_zone := 1.5        # degrees of lean near level that count as level
 @export var max_hearts := 3         # hits he can take before he is disarmed
 @export var blink_time := 0.5       # seconds he blinks after a hit
 @export var flash_time := 0.15      # seconds he is solid white right after a hit
@@ -124,7 +125,8 @@ func _physics_process(delta: float) -> void:
 
 	if not is_on_floor():
 		var pull := gravity if velocity.y < 0.0 else fall_gravity
-		velocity.y = minf(velocity.y + pull * delta, max_fall_speed)
+		var cap := max_fall_speed if hearts > 0 else plummet_speed
+		velocity.y = minf(velocity.y + pull * delta, cap)
 		velocity.x = _get_steer() * steer_speed
 	else:
 		velocity.x = 0.0
