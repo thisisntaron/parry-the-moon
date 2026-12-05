@@ -37,7 +37,7 @@ const TEXTURES := {
 }
 
 @export var kind := Kind.CRITTER
-@export var wake_distance := 260.0   # how close he must be (up or down) for it to notice him
+@export var wake_distance := 400.0   # how close he must be (up or down) for it to notice him
 @export var drift_speed := 30.0      # critter: how fast it floats up
 @export var windup_time := 0.6       # frog: pause before the leap
 @export var leap_speed := 200.0      # frog: how fast it leaps
@@ -103,7 +103,7 @@ func _physics_process(delta: float) -> void:
 	var below: float = player.global_position.y - global_position.y   # positive when he is under it
 	var falling: bool = player.is_falling()
 	# Enemies only notice him while he is coming down and close.
-	var alert: bool = falling and absf(below) < wake_distance
+	var alert: bool = absf(below) < wake_distance
 	match kind:
 		Kind.CRITTER:
 			_critter(delta, alert)
