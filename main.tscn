@@ -15,35 +15,11 @@ position = Vector2(90, 380)
 offset_left = -180.0
 offset_top = -100.0
 offset_right = 180.0
-offset_bottom = 100.0
+offset_bottom = 400.0
 color = Color(0, 0.62531865, 0.26690006, 1)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="ground" unique_id=516746239]
 shape = SubResource("RectangleShape2D_54261")
-
-[node name="cloud" type="ColorRect" parent="." unique_id=101756938]
-offset_left = 30.0
-offset_top = 150.0
-offset_right = 54.0
-offset_bottom = 158.0
-
-[node name="cloud2" type="ColorRect" parent="." unique_id=865259347]
-offset_left = 120.0
-offset_top = 40.0
-offset_right = 144.0
-offset_bottom = 48.0
-
-[node name="cloud3" type="ColorRect" parent="." unique_id=1587052248]
-offset_left = 40.0
-offset_top = -80.0
-offset_right = 64.0
-offset_bottom = -72.0
-
-[node name="cloud4" type="ColorRect" parent="." unique_id=184865737]
-offset_left = 130.0
-offset_top = -180.0
-offset_right = 154.0
-offset_bottom = -172.0
 
 [node name="Player" parent="." unique_id=1042430367 instance=ExtResource("1_ig7tw")]
 position = Vector2(90, 270)

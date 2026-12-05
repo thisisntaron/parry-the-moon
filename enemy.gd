@@ -1,7 +1,7 @@
 class_name Enemy
 extends Area2D
 
-enum Kind { CRITTER, FROG, IMP, ROCK, BIRD, JET, ROCKET, ALIEN, SHIP }
+enum Kind { CRITTER, FROG, IMP, ROCK, BIRD, JET, ROCKET, ALIEN, SHIP, BALLOON }
 enum Phase { SLEEP, WINDUP, LEAP }
 
 # Placeholder look for each kind. Your pixel art replaces these later.
@@ -15,22 +15,25 @@ const SIZES := {
 	Kind.ROCKET: Vector2(10, 5),
 	Kind.ALIEN: Vector2(14, 14),
 	Kind.SHIP: Vector2(22, 12),
+	Kind.BALLOON: Vector2(14, 18),
 }
 const COLORS := {
-	Kind.CRITTER: Color("7a9a3a"),
-	Kind.FROG: Color("9b59d0"),
-	Kind.IMP: Color("d94040"),
-	Kind.ROCK: Color("8a8a8a"),
-	Kind.BIRD: Color("c98b3c"),
-	Kind.JET: Color("6f8fb5"),
-	Kind.ROCKET: Color("ff6a2c"),
-	Kind.ALIEN: Color("3dd9b3"),
-	Kind.SHIP: Color("b8b0ff"),
+	Kind.CRITTER: Palette.TEAL,
+	Kind.FROG: Palette.MAROON,
+	Kind.IMP: Palette.CRIMSON,
+	Kind.ROCK: Palette.DEEP,
+	Kind.BIRD: Palette.PINK,
+	Kind.JET: Palette.BLUSH,
+	Kind.ROCKET: Palette.ROSE,
+	Kind.ALIEN: Palette.ICE,
+	Kind.SHIP: Palette.WHITE,
+	Kind.BALLOON: Palette.ROSE,
 }
 
 # Real art for the kinds that have it. Kinds not listed here keep their colored square.
 const TEXTURES := {
 	Kind.ROCK: preload("res://art/rock.png"),
+	Kind.ROCKET: preload("res://art/rocket.png"),
 }
 
 @export var kind := Kind.CRITTER
@@ -44,6 +47,8 @@ const TEXTURES := {
 @export var ship_speed := 130.0      # rocket ship: how fast it flies across
 @export var weave_width := 40.0      # alien: how far it swings left and right
 @export var weave_speed := 2.0       # alien: how fast it swings
+@export var balloon_speed := 22.0     # balloon: how fast it drifts sideways
+@export var balloon_bob := 8.0        # balloon: how far it bobs up and down
 @export var jet_interval := 2.4      # jet: seconds between rockets
 @export var rocket_speed := 130.0    # jet's rocket: how fast it flies
 @export var rocket_turn := 1.6       # jet's rocket: how fast it can turn toward him (radians per second)
@@ -57,6 +62,7 @@ var base_color := Color.WHITE
 var dir := 1.0           # bird and ship: 1 flies right, -1 flies left
 var home_x := 0.0        # alien: the middle of its swing
 var weave_t := 0.0
+var home_y := 0.0        # balloon: the middle of its bobbing
 var sprite: Sprite2D = null   # the art, when this kind has some
 
 @onready var rect: ColorRect = $ColorRect
@@ -68,6 +74,7 @@ func _ready() -> void:
 	rect.color = base_color
 	rect.size = size
 	rect.position = -size / 2.0
+	Palette.add_outline(rect)
 	var shape := RectangleShape2D.new()
 	shape.size = size
 	$CollisionShape2D.shape = shape
@@ -80,7 +87,11 @@ func _ready() -> void:
 		timer = throw_interval * 0.5   # the first rock comes sooner
 	if kind == Kind.JET:
 		timer = jet_interval * 0.5     # so does the first rocket
-
+	if kind == Kind.BALLOON:
+		home_y = global_position.y
+		weave_t = randf() * TAU           # so a group of balloons does not bob in step
+	if kind == Kind.ROCKET:
+		rotation = velocity.angle()    # the art points right, so turn it the way it flies
 
 func _physics_process(delta: float) -> void:
 	if resolved:
@@ -112,10 +123,13 @@ func _physics_process(delta: float) -> void:
 			_flyer(delta, alert, player, ship_speed)
 		Kind.ALIEN:
 			_alien(delta, alert)
+		Kind.BALLOON:
+			_balloon(delta, player)
 
+	# Going up he can parry or guard what he touches, but nothing can hurt him.
 	# A disarmed him just plummets: nothing can touch him any more.
-	if not resolved and falling and player.hearts > 0:
-		_check_contact()
+	if not resolved and player.hearts > 0:
+		_check_contact(falling)
 
 
 # Shell critter: sleeps on its ledge, then drifts slowly upward.
@@ -179,6 +193,7 @@ func _rocket(delta: float, player) -> void:
 	var heading := velocity.normalized()
 	var turn := clampf(heading.angle_to(want), -rocket_turn * delta, rocket_turn * delta)
 	velocity = heading.rotated(turn) * rocket_speed
+	rotation = velocity.angle()   # nose follows the heading, and the hitbox turns with it
 	global_position += velocity * delta
 	timer += delta
 	if timer > 4.0 or global_position.x < -20.0 or global_position.x > player.world_width + 20.0:
@@ -203,6 +218,13 @@ func _alien(delta: float, alert: bool) -> void:
 		global_position.x = home_x + sin(weave_t) * weave_width
 
 
+# Balloon: always drifting sideways around the screen, bobbing gently up and down.
+func _balloon(delta: float, player) -> void:
+	weave_t += delta * 1.5
+	global_position.x = wrapf(global_position.x + dir * balloon_speed * delta, 0.0, player.world_width)
+	global_position.y = home_y + sin(weave_t) * balloon_bob
+
+
 # Direction toward where he will be when something of this speed arrives.
 func _aim_at(player, speed: float) -> Vector2:
 	var distance := global_position.distance_to(player.global_position)
@@ -210,27 +232,36 @@ func _aim_at(player, speed: float) -> Vector2:
 	return (predicted - global_position).normalized()
 
 
-func _check_contact() -> void:
+func _check_contact(falling: bool = true) -> void:
 	var player = null
 	for area in get_overlapping_areas():
 		if area.is_in_group("parry_zone"):
 			player = area.get_parent()
 
-	if player != null and player.state == player.State.PARRY:
+	# Parry and guard only count for enemies completely below his feet.
+	var under := false
+	if player != null:
+		var feet: float = player.square.global_position.y + player.square.size.y
+		var top: float = global_position.y - (SIZES[kind] as Vector2).y / 2.0
+		under = top >= feet - 1.0
+
+	if under and player.state == player.State.PARRY:
 		if player.parry_is_perfect():
 			player.boost(player.perfect_boost)
-			_resolve("Perfect parry!", Color("6fe07a"))
+			player.parry_reward(true)
+			_resolve("Perfect parry!", Palette.TEAL)
 		else:
 			player.boost(player.normal_boost)
-			_resolve("Parried", Color("e8c547"))
-	elif player != null and player.state == player.State.GUARD:
+			player.parry_reward(false)
+			_resolve("Parried", Palette.BLUSH)
+	elif under and player.state == player.State.GUARD:
 		player.guard_hit()
-		_resolve("Guarded", Color("4f8fd6"))
-	else:
+		_resolve("Guarded", Palette.AQUA)
+	elif falling:
 		for body in get_overlapping_bodies():
 			if body.is_in_group("player"):
 				body.take_hit()
-				_resolve("Hit!", Color.WHITE)
+				_resolve("Hit!", Palette.WHITE)
 
 
 # Flash a color for a moment, then vanish for good.

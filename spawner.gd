@@ -2,22 +2,23 @@ extends Node2D
 
 const ENEMY_SCENE := preload("res://enemy.tscn")
 const LEDGE_WIDTH := 48.0
-const LEDGE_COLOR := Color("6b5b4b")
+const LEDGE_COLOR := Palette.NAVY
 
-@export var gap_min := 90.0            # closest two rows can be, in pixels
-@export var gap_max := 150.0           # farthest apart two rows can be
-@export var first_ledge_height := 140.0   # how far above the start the first row sits
-@export var spawn_ahead := 400.0       # keep rows this far above him
-@export var spawn_below := 550.0       # while he falls, keep rows this far below him
-@export var refill_margin := 300.0     # new rows below appear at least this far down, out of sight
-@export var clean_behind := 1200.0     # remove rows this far below him
-@export var double_chance := 0.35      # share of rows that get a second enemy beside the first
-@export var min_separation := 60.0     # how far apart two enemies on one row must be
+@export var gap_min := 55.0            # closest two enemies can be, up and down, in pixels
+@export var gap_max := 110.0           # farthest apart two enemies can be, up and down
+@export var first_ledge_height := 140.0   # how far above the start the first enemy sits
+@export var spawn_ahead := 400.0       # keep enemies this far above him
+@export var spawn_below := 550.0       # while he falls, keep enemies this far below him
+@export var refill_margin := 300.0     # new enemies below appear at least this far down, out of sight
+@export var clean_behind := 1200.0     # remove enemies this far below him
+@export var spread_tries := 8          # how many places to try for each enemy; it takes the roomiest one
+@export var spread_range := 220.0      # only enemies this close up or down count as neighbors
+@export var spread_room := 75.0        # a place with this much room around it is good enough
 @export var altitude_scale := 1.0      # above 1 reaches the later zones sooner (for testing)
 
 var next_y := 0.0
 var ground_y := 0.0
-var floor_y := 0.0       # the lowest a row may ever be, so none sit in the ground
+var floor_y := 0.0       # the lowest an enemy may ever be, so none sit in the ground
 var ledges: Array = []   # every spot we made, with or without a ledge plate
 var sky: ColorRect
 
@@ -28,6 +29,11 @@ func _ready() -> void:
 	floor_y = ground_y - first_ledge_height
 	next_y = floor_y
 
+	# The ground takes the palette's color too.
+	var ground_rect = get_parent().get_node_or_null("ground/ColorRect")
+	if ground_rect != null:
+		ground_rect.color = Palette.DEEP
+	
 	# The sky is a color layer behind everything, and it changes with altitude.
 	var layer := CanvasLayer.new()
 	layer.layer = -10
@@ -45,16 +51,16 @@ func _physics_process(_delta: float) -> void:
 
 	sky.color = Zones.sky_color(_altitude(player.global_position.y, player))
 
-	# Make rows until there are enough above him.
+	# Make enemies until there are enough above him.
 	while next_y > player.global_position.y - spawn_ahead:
-		_make_row(next_y, player)
+		_make_spot(next_y, player)
 		next_y -= randf_range(gap_min, gap_max)
 
-	# While he falls, keep rows coming below him, so there is always something to land on.
+	# While he falls, keep enemies coming below him, so there is always something to land on.
 	if player.is_falling() and player.hearts > 0:
 		_refill_below(player)
 
-	# Remove rows far below him, and any row whose enemy is gone.
+	# Remove spots far below him, and any spot whose enemy is gone.
 	for ledge in ledges.duplicate():
 		if not is_instance_valid(ledge):
 			ledges.erase(ledge)
@@ -67,7 +73,7 @@ func _altitude(y: float, player) -> float:
 	return Zones.altitude(y, ground_y, player.pixels_per_meter) * altitude_scale
 
 
-# Fill any too-big gap between rows in the band below him, out of sight.
+# Fill any too-big gap between enemies in the band below him, out of sight.
 func _refill_below(player) -> void:
 	var py: float = player.global_position.y
 	var top := py + refill_margin
@@ -86,42 +92,50 @@ func _refill_below(player) -> void:
 			continue
 		var y := a + randf_range(gap_min, gap_max)
 		if y >= top and y <= bottom and y <= b - gap_min:
-			_make_row(y, player)
+			_make_spot(y, player)
 
 
-# One row: an enemy, and sometimes a second one beside it.
-func _make_row(y: float, player) -> void:
-	var first_x := _make_spot(y, player, [])
-	if first_x >= 0.0 and randf() < double_chance:
-		_make_spot(y, player, [first_x])
+# One try at a left-right spot for this kind of enemy.
+func _candidate_x(kind: int, width: float) -> float:
+	match kind:
+		Enemy.Kind.IMP, Enemy.Kind.JET:
+			return 24.0 if randf() < 0.5 else width - 24.0   # shooters sit at the sides
+		Enemy.Kind.ALIEN:
+			return randf_range(50.0, width - 50.0)            # room to swing both ways
+	return randf_range(30.0, width - 30.0)
 
 
-# A left-right spot for this kind of enemy that keeps clear of the ones in "taken".
-# Returns -1 if it cannot find room.
-func _pick_x(kind: int, width: float, taken: Array) -> float:
-	for attempt in 12:
-		var x := randf_range(30.0, width - 30.0)
-		match kind:
-			Enemy.Kind.IMP, Enemy.Kind.JET:
-				x = 24.0 if randf() < 0.5 else width - 24.0   # shooters sit at the sides
-			Enemy.Kind.ALIEN:
-				x = randf_range(50.0, width - 50.0)           # room to swing both ways
-		var clear := true
-		for t in taken:
-			if absf(x - t) < min_separation:
-				clear = false
-		if clear:
-			return x
-	return -1.0
+# How far this spot is from its nearest neighbor. Bigger means more room.
+# The screen wraps sideways, so the left and right edges count as neighbors.
+func _room_at(x: float, y: float, width: float) -> float:
+	var nearest := 1000000.0
+	for l in ledges:
+		if not is_instance_valid(l):
+			continue
+		var dy: float = l.position.y - y
+		if absf(dy) > spread_range:
+			continue
+		var dx := absf(l.position.x - x)
+		dx = minf(dx, width - dx)
+		nearest = minf(nearest, sqrt(dx * dx + dy * dy))
+	return nearest
 
 
-# Makes one enemy (with its ledge, if it needs one). Returns where it went, or -1 if it did not fit.
-func _make_spot(y: float, player, taken: Array) -> float:
+# Makes one enemy (with its ledge, if it needs one). It tries a few places and keeps the one
+# with the most room around it, so the spread looks scattered instead of layered.
+func _make_spot(y: float, player) -> void:
 	var kind := Zones.pick_kind(_altitude(y, player))
 	var width: float = player.world_width
-	var x := _pick_x(kind, width, taken)
-	if x < 0.0:
-		return -1.0
+	var x := _candidate_x(kind, width)
+	var best_room := _room_at(x, y, width)
+	for attempt in spread_tries - 1:
+		if best_room >= spread_room:
+			break   # roomy enough, so no need to keep searching (this keeps it from hugging the edges)
+		var cx := _candidate_x(kind, width)
+		var room := _room_at(cx, y, width)
+		if room > best_room:
+			best_room = room
+			x = cx
 
 	var spot := Node2D.new()
 	spot.position = Vector2(x, y)
@@ -143,4 +157,3 @@ func _make_spot(y: float, player, taken: Array) -> float:
 
 	add_child(spot)
 	ledges.append(spot)
-	return x

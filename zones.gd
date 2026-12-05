@@ -14,17 +14,18 @@ const RANGES := {
 const MIX := {
 	"ground": {Enemy.Kind.CRITTER: 0.5, Enemy.Kind.FROG: 0.3, Enemy.Kind.IMP: 0.2},
 	"bird": {Enemy.Kind.BIRD: 1.0},
-	"jet": {Enemy.Kind.JET: 1.0},
+	"jet": {Enemy.Kind.JET: 0.4, Enemy.Kind.BIRD: 0.3, Enemy.Kind.BALLOON: 0.3},
 	"space": {Enemy.Kind.ALIEN: 0.6, Enemy.Kind.SHIP: 0.4},
 }
 
 # Sky color at an altitude: light blue near the ground, black in space.
 const SKY := [
-	[0.0, Color("4a86c4")],
-	[150.0, Color("3a6fb0")],
-	[300.0, Color("2a3f80")],
-	[450.0, Color("1a1a4a")],
-	[600.0, Color("0b0b1f")],
+	[0.0, Palette.ICE],
+	[100.0, Palette.AQUA],
+	[200.0, Palette.TEAL],
+	[320.0, Palette.DEEP],
+	[420.0, Palette.NAVY],
+	[520.0, Palette.BLACK]
 ]
 
 
@@ -71,11 +72,8 @@ static func pick_kind(alt: float) -> int:
 
 
 static func sky_color(alt: float) -> Color:
-	if alt <= SKY[0][0]:
-		return SKY[0][1]
-	for i in range(1, SKY.size()):
-		if alt <= SKY[i][0]:
-			var a: float = SKY[i - 1][0]
-			var b: float = SKY[i][0]
-			return (SKY[i - 1][1] as Color).lerp(SKY[i][1], (alt - a) / (b - a))
-	return SKY[SKY.size() - 1][1]
+	var color: Color = SKY[0][1]
+	for band in SKY:
+		if alt >= band[0]:
+			color = band[1]
+	return color

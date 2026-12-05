@@ -1,0 +1,142 @@
+extends Control
+
+# The title screen and the shop. Everything is built here in code, so the scene only needs this script.
+
+const MAIN_SCENE := "res://main.tscn"
+
+var home: Control
+var shop: Control
+var home_coins: Label
+var shop_coins: Label
+var rows := {}     # upgrade id -> {"title": Label, "button": Button}
+
+
+func _ready() -> void:
+	Save.ensure_loaded()
+	theme = UITheme.make()
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	var screen := get_viewport_rect().size
+
+	# Sky, ground, and a placeholder swordsman standing on it.
+	_rect(Vector2.ZERO, screen, Palette.ICE)
+	_rect(Vector2(0.0, screen.y * 0.8), Vector2(screen.x, screen.y * 0.2), Palette.DEEP)
+	_rect(Vector2(screen.x / 2.0 - 10.0, screen.y * 0.8 - 20.0), Vector2(20.0, 20.0), Palette.BLUSH)
+
+	home = _build_home(screen)
+	shop = _build_shop(screen)
+	add_child(home)
+	add_child(shop)
+	_show(home)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if home.visible and event.is_action_pressed("launch"):
+		_play()
+
+
+func _rect(pos: Vector2, rect_size: Vector2, color: Color) -> ColorRect:
+	var r := ColorRect.new()
+	r.position = pos
+	r.size = rect_size
+	r.color = color
+	r.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(r)
+	return r
+
+
+func _label(text: String, pos: Vector2, label_size: Vector2, font_size: int, parent: Node) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.position = pos
+	l.size = label_size
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	l.add_theme_font_size_override("font_size", font_size)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
+	return l
+
+
+func _button(text: String, pos: Vector2, button_size: Vector2, parent: Node) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.position = pos
+	b.size = button_size
+	parent.add_child(b)
+	return b
+
+
+func _show(which: Control) -> void:
+	home.visible = (which == home)
+	shop.visible = (which == shop)
+	_refresh()
+
+
+# ---------- the title screen
+
+func _build_home(screen: Vector2) -> Control:
+	var c := Control.new()
+	c.size = screen
+	_label("PARRY\nTHE MOON", Vector2(0.0, 36.0), Vector2(screen.x, 70.0), 24, c)
+	home_coins = _label("", Vector2(0.0, 130.0), Vector2(screen.x, 40.0), 10, c)
+	var play := _button("PLAY", Vector2(screen.x / 2.0 - 70.0, 190.0), Vector2(140.0, 40.0), c)
+	play.add_theme_font_size_override("font_size", 14)
+	play.pressed.connect(_play)
+	var shop_button := _button("SHOP", Vector2(screen.x / 2.0 - 70.0, 240.0), Vector2(140.0, 32.0), c)
+	shop_button.pressed.connect(func(): _show(shop))
+	return c
+
+
+func _play() -> void:
+	get_tree().change_scene_to_file(MAIN_SCENE)
+
+
+# ---------- the shop
+
+func _build_shop(screen: Vector2) -> Control:
+	var c := Control.new()
+	c.size = screen
+	_label("SHOP", Vector2(0.0, 6.0), Vector2(screen.x, 18.0), 14, c)
+	shop_coins = _label("", Vector2(0.0, 26.0), Vector2(screen.x, 14.0), 10, c)
+
+	var y := 46.0
+	for def in Upgrades.CATALOG:
+		var id: String = def["id"]
+		var panel := Panel.new()
+		panel.position = Vector2(8.0, y)
+		panel.size = Vector2(screen.x - 16.0, 72.0)
+		c.add_child(panel)
+		var title := _label("", Vector2(4.0, 3.0), Vector2(panel.size.x - 8.0, 14.0), 10, panel)
+		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var desc := _label(def["desc"], Vector2(4.0, 18.0), Vector2(panel.size.x - 8.0, 24.0), 9, panel)
+		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+		var buy := _button("", Vector2(4.0, 44.0), Vector2(panel.size.x - 8.0, 22.0), panel)
+		buy.pressed.connect(_on_buy.bind(id))
+		rows[id] = {"title": title, "button": buy}
+		y += 78.0
+
+	var back := _button("BACK", Vector2(screen.x / 2.0 - 50.0, y + 4.0), Vector2(100.0, 26.0), c)
+	back.pressed.connect(func(): _show(home))
+	return c
+
+
+func _on_buy(id: String) -> void:
+	Upgrades.buy(id)
+	_refresh()
+
+
+func _refresh() -> void:
+	var line := "Coins: %d    Best: %d m" % [Save.coins, Save.best_height]
+	home_coins.text = line
+	shop_coins.text = "Coins: %d" % Save.coins
+	for def in Upgrades.CATALOG:
+		var id: String = def["id"]
+		var row: Dictionary = rows[id]
+		row["title"].text = "%s   %d/%d" % [def["name"], Upgrades.level(id), def["max"]]
+		var button: Button = row["button"]
+		if Upgrades.is_maxed(id):
+			button.text = "MAXED"
+			button.disabled = true
+		else:
+			button.text = "Buy for %d" % Upgrades.cost(id)
+			button.disabled = not Upgrades.can_buy(id)
