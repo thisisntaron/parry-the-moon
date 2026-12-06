@@ -33,7 +33,6 @@ enum Run { WAITING, FLYING, OVER }
 @export var fall_look := 75.0       # camera sits this far below him while he falls
 @export var zone_size := Vector2(40, 40)   # the parry zone: wide and tall, centered a bit below him
 @export var zone_center := 12.0     # how far below his middle the zone's center sits
-@export var sword_hand := Vector2(7, 15)   # the pixel of his art where the fists meet (column, row)
 @export var look_speed := 5.0       # how quickly the camera swings between the two
 
 var world_width := 180.0  # screen width, read from Project Settings, used for wrapping
@@ -63,6 +62,17 @@ var retry_button: Button
 var shop_button: Button
 var sprite: Sprite2D      # the swordsman's art, a child of the square so it blinks with it
 var sword_sprite: Sprite2D   # the sword he holds, drawn in front of him
+var smear_sprite: Sprite2D   # the sword's smear, shown while a parry is active (optional art)
+
+# His four poses are the four frames of art/swordsman.png, in this order.
+const POSE_IDLE := 0
+const POSE_UP := 1
+const POSE_DOWN := 2
+const POSE_PARRY := 3
+# Where his sword hand is in each frame (the pixel boundary at the middle of his 2x2 fist),
+# and whether the sword is drawn flipped upside down (blade up) in that pose.
+const SWORD_HANDS := [Vector2(13, 11), Vector2(13, 13), Vector2(13, 9)]
+const SWORD_FLIPS := [true, false, true]
 var sprite_mat: ShaderMaterial
 
 @onready var square: ColorRect = $ColorRect
@@ -205,28 +215,36 @@ void fragment() {
 """
 	sprite_mat = ShaderMaterial.new()
 	sprite_mat.shader = shader
-	# The sword is its own sprite, added first so it draws BEHIND him (his fists hide the pommel).
-	# Its art is 10 wide with a 2 pixel grip on columns 4 and 5, and the grip's left pixel is 2 rows
-	# below the top. We line that pixel up with the left of his 2 pixel fists, so the blade hangs
-	# straight down from the middle of his hands. The tint material is shared.
+	# The art is a sheet of four 16x16 frames side by side: idle, going up, going down, parry.
+	sprite = Sprite2D.new()
+	sprite.texture = preload("res://art/swordsman.png")
+	sprite.hframes = 4
+	sprite.frame = POSE_IDLE
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.material = sprite_mat
+	sprite.position = square.size / 2.0
+	square.add_child(sprite)
+
+	# The sword is its own sprite, drawn in front of him and moved to his hand for each pose.
+	# Its art is 10 wide with a 2 pixel grip in the top 3 rows. The tint material is shared.
 	sword_sprite = Sprite2D.new()
 	sword_sprite.texture = load(Swords.current()["art"])
 	sword_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sword_sprite.material = sprite_mat
 	sword_sprite.centered = false
-	sword_sprite.position = sword_hand - Vector2(4, 2)
-	sword_sprite.visible = false     # the sword only comes out during a parry
 	square.add_child(sword_sprite)
 
-	# The art is a sheet of two 16x16 frames side by side: frame 0 idle, frame 1 sword down.
-	sprite = Sprite2D.new()
-	sprite.texture = preload("res://art/swordsman.png")
-	sprite.hframes = 2
-	sprite.frame = 0
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sprite.material = sprite_mat
-	sprite.position = square.size / 2.0
-	square.add_child(sprite)
+	# Optional: if the equipped sword has smear art, it fills the parry zone while a parry is active.
+	var smear_path: String = Swords.current().get("smear", "")
+	if smear_path != "" and ResourceLoader.exists(smear_path):
+		smear_sprite = Sprite2D.new()
+		smear_sprite.texture = load(smear_path)
+		smear_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+		smear_sprite.position = Vector2(0.0, zone_center)   # the zone is centered here, relative to him
+		smear_sprite.visible = false
+		add_child(smear_sprite)
+		arc.color = Color(0, 0, 0, 0)   # the box is only a stand-in until smear art exists
+	_update_pose()
 	_apply_color()
 
 func _physics_process(delta: float) -> void:
@@ -255,6 +273,7 @@ func _physics_process(delta: float) -> void:
 			_waiting(tapped)
 
 	move_and_slide()
+	_update_pose()
 	position.x = wrapf(position.x, 0.0, world_width)
 
 	if run == Run.FLYING:
@@ -381,13 +400,31 @@ func _update_state(delta: float) -> void:
 			if timer <= 0.0:
 				_set_state(State.READY, 0.0)
 
+# Picks his frame and puts the sword in his hand. Runs every physics frame and on every state change.
+func _update_pose() -> void:
+	if sprite == null:
+		return
+	var pose := POSE_IDLE
+	if state == State.PARRY:
+		pose = POSE_PARRY
+	elif run == Run.FLYING and not is_on_floor():
+		pose = POSE_UP if velocity.y < 0.0 else POSE_DOWN
+	sprite.frame = pose
+	if smear_sprite != null:
+		smear_sprite.visible = (pose == POSE_PARRY)
+	sword_sprite.visible = (pose != POSE_PARRY)   # during a parry the smear replaces the sword
+	if pose != POSE_PARRY:
+		var flipped: bool = SWORD_FLIPS[pose]
+		sword_sprite.flip_v = flipped
+		# The sword's grip is at x 5, and y 2 from the top (or 18 when flipped upside down).
+		var grip := Vector2(5, 18) if flipped else Vector2(5, 2)
+		sword_sprite.position = SWORD_HANDS[pose] - grip
+
 func _set_state(new_state: State, duration: float) -> void:
 	state = new_state
 	timer = duration
 	arc.visible = (state == State.PARRY)
-	if sprite != null:
-		sprite.frame = 1 if state == State.PARRY else 0   # sword down only while parrying
-		sword_sprite.visible = (state == State.PARRY)
+	_update_pose()
 	_apply_color()
 
 # The color his state calls for.
