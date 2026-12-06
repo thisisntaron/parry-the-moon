@@ -1,0 +1,24 @@
+name: Build 3DS
+
+on:
+  push:
+    paths:
+      - '3ds/**'
+      - '.github/workflows/build-3ds.yml'
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: devkitpro/devkitarm:latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build tilt test
+        run: make -C 3ds/tilttest
+      - name: Save the build
+        uses: actions/upload-artifact@v4
+        with:
+          name: tilttest
+          path: |
+            3ds/tilttest/tilttest.3dsx
+            3ds/tilttest/tilttest.smdh
