@@ -33,6 +33,7 @@ enum Run { WAITING, FLYING, OVER }
 @export var fall_look := 75.0       # camera sits this far below him while he falls
 @export var zone_size := Vector2(40, 40)   # the parry zone: wide and tall, centered a bit below him
 @export var zone_center := 12.0     # how far below his middle the zone's center sits
+@export var sword_hand := Vector2(13, 9)   # the pixel of his art where the hand is (column, row)
 @export var look_speed := 5.0       # how quickly the camera swings between the two
 
 var world_width := 180.0  # screen width, read from Project Settings, used for wrapping
@@ -61,6 +62,7 @@ var over_dim: ColorRect   # darkens the screen behind the game over text
 var retry_button: Button
 var shop_button: Button
 var sprite: Sprite2D      # the swordsman's art, a child of the square so it blinks with it
+var sword_sprite: Sprite2D   # the sword he holds, drawn in front of him
 var sprite_mat: ShaderMaterial
 
 @onready var square: ColorRect = $ColorRect
@@ -77,6 +79,9 @@ func _ready() -> void:
 	add_to_group("player")
 	$ParryZone.add_to_group("parry_zone")
 	Upgrades.apply_to_player(self)   # shop upgrades: more hearts, stronger launch
+	var sword := Swords.current()    # the equipped sword can change the parry window and zone
+	parry_window += sword["window_bonus"]
+	zone_size *= sword["zone_scale"]
 	hearts = max_hearts
 	square.color = Palette.BLUSH
 	base_color = square.color
@@ -205,6 +210,17 @@ void fragment() {
 	sprite.material = sprite_mat
 	sprite.position = square.size / 2.0
 	square.add_child(sprite)
+
+	# The sword is its own sprite. Its art is 9 wide with the grip on column 4 (the middle),
+	# 2 rows below the top. We line that pixel up with his hand, so the blade hangs straight down.
+	# The tint material is shared, so the sword changes color with him.
+	sword_sprite = Sprite2D.new()
+	sword_sprite.texture = load(Swords.current()["art"])
+	sword_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sword_sprite.material = sprite_mat
+	sword_sprite.centered = false
+	sword_sprite.position = sword_hand - Vector2(4, 2)
+	square.add_child(sword_sprite)
 	_apply_color()
 
 func _physics_process(delta: float) -> void:
