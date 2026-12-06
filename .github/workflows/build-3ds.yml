@@ -14,16 +14,33 @@ jobs:
   build:
     runs-on: ubuntu-latest
     container: devkitpro/devkitarm:latest
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@v4
-      - name: Build tilt test
-        run: make -C 3ds/tilttest
-      - name: Save the finished files into builds/
+
+      - name: Make sure the graphics libraries are installed
+        run: dkp-pacman -Sy --noconfirm --needed 3ds-citro2d 3ds-citro3d || true
+
+      - name: Build
+        id: build
+        continue-on-error: true
+        run: |
+          mkdir -p builds
+          set -o pipefail
+          (make -C 3ds/tilttest && make -C 3ds/parry) 2>&1 | tee builds/build.log
+
+      - name: Save the finished files and the build log into builds/
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
-          mkdir -p builds
-          cp 3ds/tilttest/tilttest.3dsx 3ds/tilttest/tilttest.smdh builds/
+          cp -f 3ds/tilttest/tilttest.3dsx 3ds/tilttest/tilttest.smdh builds/ 2>/dev/null || true
+          cp -f 3ds/parry/parry.3dsx 3ds/parry/parry.smdh builds/ 2>/dev/null || true
           git config user.name "build bot"
           git config user.email "build-bot@users.noreply.github.com"
           git add builds
-          git diff --cached --quiet || (git commit -m "Update 3DS build" && git push)
+          git diff --cached --quiet || (git commit -m "Update 3DS build" && git pull --rebase && git push)
+
+      - name: Fail the run if the build failed
+        if: steps.build.outcome == 'failure'
+        run: exit 1
