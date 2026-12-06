@@ -7,7 +7,7 @@ enum Phase { SLEEP, WINDUP, LEAP }
 # Placeholder look for each kind. Your pixel art replaces these later.
 const SIZES := {
 	Kind.CRITTER: Vector2(18, 12),
-	Kind.FROG: Vector2(14, 14),
+	Kind.FROG: Vector2(12, 12),
 	Kind.IMP: Vector2(12, 16),
 	Kind.ROCK: Vector2(8, 8),
 	Kind.BIRD: Vector2(16, 10),
@@ -34,6 +34,11 @@ const COLORS := {
 const TEXTURES := {
 	Kind.ROCK: preload("res://art/rock.png"),
 	Kind.ROCKET: preload("res://art/rocket.png"),
+	Kind.FROG: preload("res://art/frog.png"),
+}
+# Art that is a row of frames side by side: how many frames the sheet holds.
+const FRAMES := {
+	Kind.FROG: 3,   # chilling, getting ready, jumping (one per phase)
 }
 
 @export var kind := Kind.CRITTER
@@ -81,6 +86,7 @@ func _ready() -> void:
 	if TEXTURES.has(kind):
 		sprite = Sprite2D.new()
 		sprite.texture = TEXTURES[kind]
+		sprite.hframes = FRAMES.get(kind, 1)
 		add_child(sprite)
 		rect.visible = false   # the square only comes back for the hit flash
 	if kind == Kind.IMP:
@@ -142,17 +148,22 @@ func _critter(delta: float, alert: bool) -> void:
 
 # Spring frog: wakes, flickers while it crouches, then leaps where he is heading.
 func _frog(delta: float, alert: bool, player) -> void:
+	# Frame 0 chilling, 1 getting ready, 2 jumping. The first two face right, so flip them
+	# when he is on the frog's left. The jump frame is a front view, so it never flips.
+	sprite.flip_h = player.global_position.x < global_position.x and phase != Phase.LEAP
 	match phase:
 		Phase.SLEEP:
+			sprite.frame = 0
 			if alert:
 				phase = Phase.WINDUP
 				timer = windup_time
 		Phase.WINDUP:
+			sprite.frame = 1
 			timer -= delta
-			rect.color = base_color.lightened(0.5) if int(timer * 10.0) % 2 == 0 else base_color
 			if timer <= 0.0:
-				rect.color = base_color
 				phase = Phase.LEAP
+				sprite.frame = 2
+				sprite.flip_h = false
 				velocity = _aim_at(player, leap_speed) * leap_speed
 				timer = 3.0
 		Phase.LEAP:
