@@ -54,6 +54,8 @@ var meter: LaunchMeter
 var launch_power := 1.0   # how hard the last launch was, from 0 to 1
 var parry_coins := 0      # coins earned from parries this run
 var coin_label: Label
+var sprite: Sprite2D      # the swordsman's art, a child of the square so it blinks with it
+var sprite_mat: ShaderMaterial
 
 @onready var square: ColorRect = $ColorRect
 @onready var arc: ColorRect = $Arc
@@ -72,7 +74,7 @@ func _ready() -> void:
 	hearts = max_hearts
 	square.color = Palette.BLUSH
 	base_color = square.color
-	Palette.add_outline(square)
+	_setup_sprite()
 
 	# Everything about the screen size comes from Project Settings, so resizing is one change.
 	var screen := get_viewport_rect().size
@@ -142,6 +144,32 @@ func _ready() -> void:
 	if OS.has_feature("web"):
 		tilt = JavaScriptBridge.get_interface("ptmTilt")
 	_set_state(State.READY, 0.0)
+
+# The square stays as an invisible stand-in (it carries the size, the blinking and the state color).
+# The art is a child of it, so it blinks together with it.
+func _setup_sprite() -> void:
+	square.self_modulate = Color(1, 1, 1, 0)
+	var shader := Shader.new()
+	shader.code = """
+shader_type canvas_item;
+uniform vec4 tint : source_color = vec4(1.0);
+uniform float amount = 0.0;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	float outline = step(c.r + c.g + c.b, 0.01);
+	c.rgb = mix(c.rgb, tint.rgb, amount * (1.0 - outline));
+	COLOR = c;
+}
+"""
+	sprite_mat = ShaderMaterial.new()
+	sprite_mat.shader = shader
+	sprite = Sprite2D.new()
+	sprite.texture = preload("res://art/swordsman.png")
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.material = sprite_mat
+	sprite.position = square.size / 2.0
+	square.add_child(sprite)
+	_apply_color()
 
 func _physics_process(delta: float) -> void:
 	just_launched = false
@@ -299,6 +327,11 @@ func _state_color() -> Color:
 # Solid white during the hit flash, otherwise the color of his state.
 func _apply_color() -> void:
 	square.color = Palette.WHITE if flash_timer > 0.0 else _state_color()
+	if sprite_mat != null:
+		# His normal look is the art itself. Any other state paints him one flat color (the outline stays black).
+		var plain: bool = flash_timer <= 0.0 and square.color == base_color
+		sprite_mat.set_shader_parameter("tint", square.color)
+		sprite_mat.set_shader_parameter("amount", 0.0 if plain else 1.0)
 
 # True while we are in the first slice of the parry window.
 func parry_is_perfect() -> bool:
