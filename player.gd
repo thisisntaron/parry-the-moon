@@ -32,7 +32,8 @@ enum Run { WAITING, FLYING, OVER }
 @export var rise_look := -75.0      # camera sits this far above him while he rises (negative is up)
 @export var fall_look := 75.0       # camera sits this far below him while he falls
 @export var zone_size := Vector2(40, 40)   # the parry zone: wide and tall, centered a bit below him
-@export var zone_center := 12.0     # how far below his middle the zone's center sits
+@export var zone_center := 12.0     # how far below his middle the zone's center sits (used when the sword has no smear art)
+@export var zone_top := 5.0         # with smear art: how far below his middle the zone's top edge is (his hands)
 @export var look_speed := 5.0       # how quickly the camera swings between the two
 
 var world_width := 180.0  # screen width, read from Project Settings, used for wrapping
@@ -92,6 +93,11 @@ func _ready() -> void:
 	var sword := Swords.current()    # the equipped sword can change the parry window and zone
 	parry_window += sword["window_bonus"]
 	zone_size *= sword["zone_scale"]
+	# If the sword has smear art, the art IS the parry zone: its canvas size is the hit area.
+	var smear_path: String = sword.get("smear", "")
+	if smear_path != "" and ResourceLoader.exists(smear_path):
+		zone_size = (load(smear_path) as Texture2D).get_size()
+		zone_center = zone_top + zone_size.y / 2.0
 	hearts = max_hearts
 	square.color = Palette.BLUSH
 	base_color = square.color
@@ -243,7 +249,7 @@ void fragment() {
 		smear_sprite.position = Vector2(0.0, zone_center)   # the zone is centered here, relative to him
 		smear_sprite.visible = false
 		add_child(smear_sprite)
-		arc.color = Color(0, 0, 0, 0)   # the box is only a stand-in until smear art exists
+		move_child(smear_sprite, 0)   # behind him, so his hands stay on top
 	_update_pose()
 	_apply_color()
 
@@ -423,7 +429,7 @@ func _update_pose() -> void:
 func _set_state(new_state: State, duration: float) -> void:
 	state = new_state
 	timer = duration
-	arc.visible = (state == State.PARRY)
+	arc.visible = (state == State.PARRY) and smear_sprite == null   # the box is only a stand-in until smear art exists
 	_update_pose()
 	_apply_color()
 
