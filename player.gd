@@ -33,7 +33,7 @@ enum Run { WAITING, FLYING, OVER }
 @export var fall_look := 75.0       # camera sits this far below him while he falls
 @export var zone_size := Vector2(40, 40)   # the parry zone: wide and tall, centered a bit below him
 @export var zone_center := 12.0     # how far below his middle the zone's center sits
-@export var sword_hand := Vector2(13, 9)   # the pixel of his art where the hand is (column, row)
+@export var sword_hand := Vector2(7, 15)   # the pixel of his art where the fists meet (column, row)
 @export var look_speed := 5.0       # how quickly the camera swings between the two
 
 var world_width := 180.0  # screen width, read from Project Settings, used for wrapping
@@ -86,6 +86,7 @@ func _ready() -> void:
 	square.color = Palette.BLUSH
 	base_color = square.color
 	_setup_sprite()
+	move_child(arc, 0)   # the see-through parry box draws behind him, so it never washes out his sword
 
 	# Everything about the screen size comes from Project Settings, so resizing is one change.
 	var screen := get_viewport_rect().size
@@ -204,23 +205,28 @@ void fragment() {
 """
 	sprite_mat = ShaderMaterial.new()
 	sprite_mat.shader = shader
-	sprite = Sprite2D.new()
-	sprite.texture = preload("res://art/swordsman.png")
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sprite.material = sprite_mat
-	sprite.position = square.size / 2.0
-	square.add_child(sprite)
-
-	# The sword is its own sprite. Its art is 9 wide with the grip on column 4 (the middle),
-	# 2 rows below the top. We line that pixel up with his hand, so the blade hangs straight down.
-	# The tint material is shared, so the sword changes color with him.
+	# The sword is its own sprite, added first so it draws BEHIND him (his fists hide the pommel).
+	# Its art is 10 wide with a 2 pixel grip on columns 4 and 5, and the grip's left pixel is 2 rows
+	# below the top. We line that pixel up with the left of his 2 pixel fists, so the blade hangs
+	# straight down from the middle of his hands. The tint material is shared.
 	sword_sprite = Sprite2D.new()
 	sword_sprite.texture = load(Swords.current()["art"])
 	sword_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sword_sprite.material = sprite_mat
 	sword_sprite.centered = false
 	sword_sprite.position = sword_hand - Vector2(4, 2)
+	sword_sprite.visible = false     # the sword only comes out during a parry
 	square.add_child(sword_sprite)
+
+	# The art is a sheet of two 16x16 frames side by side: frame 0 idle, frame 1 sword down.
+	sprite = Sprite2D.new()
+	sprite.texture = preload("res://art/swordsman.png")
+	sprite.hframes = 2
+	sprite.frame = 0
+	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sprite.material = sprite_mat
+	sprite.position = square.size / 2.0
+	square.add_child(sprite)
 	_apply_color()
 
 func _physics_process(delta: float) -> void:
@@ -379,6 +385,9 @@ func _set_state(new_state: State, duration: float) -> void:
 	state = new_state
 	timer = duration
 	arc.visible = (state == State.PARRY)
+	if sprite != null:
+		sprite.frame = 1 if state == State.PARRY else 0   # sword down only while parrying
+		sword_sprite.visible = (state == State.PARRY)
 	_apply_color()
 
 # The color his state calls for.
@@ -397,7 +406,7 @@ func _apply_color() -> void:
 	square.color = Palette.WHITE if flash_timer > 0.0 else _state_color()
 	if sprite_mat != null:
 		# His normal look is the art itself. Any other state paints him one flat color (the outline stays black).
-		var plain: bool = flash_timer <= 0.0 and square.color == base_color
+		var plain: bool = flash_timer <= 0.0 and (square.color == base_color or state == State.PARRY)
 		sprite_mat.set_shader_parameter("tint", square.color)
 		sprite_mat.set_shader_parameter("amount", 0.0 if plain else 1.0)
 
