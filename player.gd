@@ -70,10 +70,11 @@ const POSE_IDLE := 0
 const POSE_UP := 1
 const POSE_DOWN := 2
 const POSE_PARRY := 3
+const POSE_HURT := 4
 # Where his sword hand is in each frame (the pixel boundary at the middle of his 2x2 fist),
 # and whether the sword is drawn flipped upside down (blade up) in that pose.
-const SWORD_HANDS := [Vector2(13, 11), Vector2(13, 13), Vector2(13, 9)]
-const SWORD_FLIPS := [true, false, true]
+const SWORD_HANDS := [Vector2(13, 11), Vector2(13, 13), Vector2(13, 9), Vector2(), Vector2(14, 7)]
+const SWORD_FLIPS := [true, false, true, false, true]   # the parry slot is unused (the smear replaces the sword)
 var sprite_mat: ShaderMaterial
 
 @onready var square: ColorRect = $ColorRect
@@ -221,10 +222,10 @@ void fragment() {
 """
 	sprite_mat = ShaderMaterial.new()
 	sprite_mat.shader = shader
-	# The art is a sheet of four 16x16 frames side by side: idle, going up, going down, parry.
+	# The art is a sheet of five 16x16 frames side by side: idle, going up, going down, parry, hurt.
 	sprite = Sprite2D.new()
 	sprite.texture = preload("res://art/swordsman.png")
-	sprite.hframes = 4
+	sprite.hframes = 5
 	sprite.frame = POSE_IDLE
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.material = sprite_mat
@@ -413,6 +414,8 @@ func _update_pose() -> void:
 	var pose := POSE_IDLE
 	if state == State.PARRY:
 		pose = POSE_PARRY
+	elif blink_timer > 0.0:
+		pose = POSE_HURT   # the half second after a hit, while he blinks
 	elif run == Run.FLYING and not is_on_floor():
 		pose = POSE_UP if velocity.y < 0.0 else POSE_DOWN
 	sprite.frame = pose
