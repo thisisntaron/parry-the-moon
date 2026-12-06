@@ -10,7 +10,7 @@
 #include "game.h"
 
 // If leaning the 3DS to the right steers him left, change this to -1.0f.
-#define TILT_SIGN 1.0f
+#define TILT_SIGN (-1.0f)
 
 static C2D_TextBuf text_buf;
 static float off_x = 0.0f, off_y = 0.0f;   // moves the tall play area onto whichever screen is being drawn

@@ -38,7 +38,7 @@
 
 // tilt: the 3DS reading that counts as a full lean, and how much near level counts as level
 #define TILT_FULL        200.0f
-#define TILT_DEAD        14.0f
+#define TILT_DEAD        5.0f
 
 // the launch meter
 #define SWEEP_TIME       0.9f
