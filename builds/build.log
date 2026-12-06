@@ -1,0 +1,10 @@
+make: Entering directory '/__w/parry-the-moon/parry-the-moon/3ds/tilttest'
+arm-none-eabi-gcc -g -Wall -O2 -mword-relocations -ffunction-sections -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -I/opt/devkitpro/libctru/include -D__3DS__ source/main.c -o tilttest.elf -specs=3dsx.specs -g -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -Wl,-Map,tilttest.map -L/opt/devkitpro/libctru/lib -lctru -lm
+smdhtool --create "Parry Tilt Test" "Tilt readout for Parry the Moon" "Aaron" /opt/devkitpro/libctru/default_icon.png tilttest.smdh
+3dsxtool tilttest.elf tilttest.3dsx --smdh=tilttest.smdh
+make: Leaving directory '/__w/parry-the-moon/parry-the-moon/3ds/tilttest'
+make: Entering directory '/__w/parry-the-moon/parry-the-moon/3ds/parry'
+arm-none-eabi-gcc -g -Wall -O2 -mword-relocations -ffunction-sections -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -I/opt/devkitpro/libctru/include -Isource -D__3DS__ -std=gnu11 source/main.c source/game.c -o parry.elf -specs=3dsx.specs -g -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft -Wl,-Map,parry.map -L/opt/devkitpro/libctru/lib -lcitro2d -lcitro3d -lctru -lm
+smdhtool --create "Parry the Moon" "Launch, then parry everything" "Aaron" /opt/devkitpro/libctru/default_icon.png parry.smdh
+3dsxtool parry.elf parry.3dsx --smdh=parry.smdh
+make: Leaving directory '/__w/parry-the-moon/parry-the-moon/3ds/parry'
