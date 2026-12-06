@@ -17,7 +17,7 @@ const BLACK := Color("000000")
 
 
 # White text with a black outline, so it can be read on any sky color.
-static func outline(label: Label, outline_size: int = 2) -> void:
+static func outline(label: Label, outline_size: int = 1) -> void:
 	label.add_theme_color_override("font_color", WHITE)
 	label.add_theme_color_override("font_outline_color", BLACK)
 	label.add_theme_constant_override("outline_size", outline_size)

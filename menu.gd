@@ -26,7 +26,17 @@ func _ready() -> void:
 	shop = _build_shop(screen)
 	add_child(home)
 	add_child(shop)
-	_show(home)
+	_show(shop if Save.open_shop else home)
+	Save.open_shop = false
+
+
+# The pixel font looks right at multiples of 8, so every size is rounded to one.
+func _snap(font_size: int) -> int:
+	if font_size <= 12:
+		return 8
+	if font_size <= 20:
+		return 16
+	return int(round(font_size / 8.0)) * 8
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -51,7 +61,7 @@ func _label(text: String, pos: Vector2, label_size: Vector2, font_size: int, par
 	l.size = label_size
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	l.add_theme_font_size_override("font_size", font_size)
+	l.add_theme_font_size_override("font_size", _snap(font_size))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
 	return l
@@ -78,9 +88,9 @@ func _build_home(screen: Vector2) -> Control:
 	var c := Control.new()
 	c.size = screen
 	_label("PARRY\nTHE MOON", Vector2(0.0, 36.0), Vector2(screen.x, 70.0), 24, c)
-	home_coins = _label("", Vector2(0.0, 130.0), Vector2(screen.x, 40.0), 10, c)
+	home_coins = _label("", Vector2(0.0, 130.0), Vector2(screen.x, 40.0), 16, c)
 	var play := _button("PLAY", Vector2(screen.x / 2.0 - 70.0, 190.0), Vector2(140.0, 40.0), c)
-	play.add_theme_font_size_override("font_size", 14)
+	play.add_theme_font_size_override("font_size", 24)
 	play.pressed.connect(_play)
 	var shop_button := _button("SHOP", Vector2(screen.x / 2.0 - 70.0, 240.0), Vector2(140.0, 32.0), c)
 	shop_button.pressed.connect(func(): _show(shop))
@@ -96,19 +106,19 @@ func _play() -> void:
 func _build_shop(screen: Vector2) -> Control:
 	var c := Control.new()
 	c.size = screen
-	_label("SHOP", Vector2(0.0, 6.0), Vector2(screen.x, 18.0), 14, c)
-	shop_coins = _label("", Vector2(0.0, 26.0), Vector2(screen.x, 14.0), 10, c)
+	_label("SHOP", Vector2(0.0, 4.0), Vector2(screen.x, 20.0), 16, c)
+	shop_coins = _label("", Vector2(0.0, 26.0), Vector2(screen.x, 20.0), 16, c)
 
-	var y := 46.0
+	var y := 50.0
 	for def in Upgrades.CATALOG:
 		var id: String = def["id"]
 		var panel := Panel.new()
 		panel.position = Vector2(8.0, y)
 		panel.size = Vector2(screen.x - 16.0, 72.0)
 		c.add_child(panel)
-		var title := _label("", Vector2(4.0, 3.0), Vector2(panel.size.x - 8.0, 14.0), 10, panel)
+		var title := _label("", Vector2(4.0, 1.0), Vector2(panel.size.x - 8.0, 20.0), 16, panel)
 		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-		var desc := _label(def["desc"], Vector2(4.0, 18.0), Vector2(panel.size.x - 8.0, 24.0), 9, panel)
+		var desc := _label(def["desc"], Vector2(4.0, 21.0), Vector2(panel.size.x - 8.0, 22.0), 8, panel)
 		desc.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 		var buy := _button("", Vector2(4.0, 44.0), Vector2(panel.size.x - 8.0, 22.0), panel)
 		buy.pressed.connect(_on_buy.bind(id))
@@ -126,7 +136,7 @@ func _on_buy(id: String) -> void:
 
 
 func _refresh() -> void:
-	var line := "Coins: %d    Best: %d m" % [Save.coins, Save.best_height]
+	var line := "Coins: %d\nBest: %d m" % [Save.coins, Save.best_height]
 	home_coins.text = line
 	shop_coins.text = "Coins: %d" % Save.coins
 	for def in Upgrades.CATALOG:

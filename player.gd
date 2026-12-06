@@ -27,7 +27,8 @@ enum Run { WAITING, FLYING, OVER }
 @export var coin_rate := 0.6        # multiplies all coins earned in a run (lower means slower)
 @export var normal_parry_coins := 1   # coins for a late parry
 @export var perfect_parry_coins := 2  # coins for a perfect parry
-@export var restart_delay := 0.6    # seconds after landing before a tap restarts
+@export var restart_delay := 0.6    # seconds after the run ends before the game over buttons appear
+@export var disarmed_end_delay := 1.2   # with no hearts left, the run ends after falling this long
 @export var rise_look := -75.0      # camera sits this far above him while he rises (negative is up)
 @export var fall_look := 75.0       # camera sits this far below him while he falls
 @export var zone_size := Vector2(40, 40)   # the parry zone: wide and tall, centered a bit below him
@@ -54,6 +55,11 @@ var meter: LaunchMeter
 var launch_power := 1.0   # how hard the last launch was, from 0 to 1
 var parry_coins := 0      # coins earned from parries this run
 var coin_label: Label
+var disarmed_fall := 0.0   # how long he has been falling with no hearts
+var over_panel: Control   # the game over buttons
+var over_dim: ColorRect   # darkens the screen behind the game over text
+var retry_button: Button
+var shop_button: Button
 var sprite: Sprite2D      # the swordsman's art, a child of the square so it blinks with it
 var sprite_mat: ShaderMaterial
 
@@ -95,11 +101,12 @@ func _ready() -> void:
 	arc.size = Vector2(zone_size.x, zone_bottom - 8.0)
 
 	Palette.outline(hint)
-	hint.add_theme_font_size_override("font_size", 10)
+	hint.add_theme_font_size_override("font_size", 16)
 	hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.size = Vector2(150, 40)
-	hint.position = Vector2(-75, -100)
+	hint.size = Vector2(200, 80)
+	hint.add_theme_constant_override("line_spacing", -4)
+	hint.position = Vector2(-100, -125)
 
 	heart_icons = [heart1, heart2, heart3]
 	while heart_icons.size() < max_hearts:   # extra hearts from the shop get their own icons
@@ -112,25 +119,54 @@ func _ready() -> void:
 		icon.size = Vector2(10, 10)
 		icon.position = Vector2(6 + i * 14, 6)
 	Palette.outline(height_label)
-	height_label.add_theme_font_size_override("font_size", 10)
+	height_label.add_theme_font_size_override("font_size", 16)
 	height_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	height_label.size = Vector2(70, 14)
-	height_label.position = Vector2(screen.x - 76.0, 4)
+	height_label.size = Vector2(90, 20)
+	height_label.position = Vector2(screen.x - 96.0, 2)
 	Palette.outline(message)
-	message.add_theme_font_size_override("font_size", 12)
+	message.add_theme_font_size_override("font_size", 16)
 	message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	message.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	message.size = Vector2(160, 110)
-	message.position = Vector2((screen.x - 160.0) / 2.0, screen.y * 0.28)
+	message.size = Vector2(210, 110)
+	message.position = Vector2((screen.x - 210.0) / 2.0, screen.y * 0.07)
+	message.add_theme_constant_override("line_spacing", -6)
 	message.visible = false
+
+	# A dark layer behind the game over text, so it can be read over anything.
+	over_dim = ColorRect.new()
+	over_dim.color = Color(0.0, 0.0, 0.0, 0.55)
+	over_dim.size = screen
+	over_dim.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	over_dim.visible = false
+	$HUD.add_child(over_dim)
+	$HUD.move_child(over_dim, message.get_index())   # sits just under the message text
+
+	# The two buttons on the game over screen. They stay hidden until the run ends.
+	over_panel = Control.new()
+	over_panel.theme = UITheme.make()
+	over_panel.size = screen
+	over_panel.visible = false
+	$HUD.add_child(over_panel)
+	retry_button = Button.new()
+	retry_button.text = "TRY AGAIN"
+	retry_button.size = Vector2(140, 30)
+	retry_button.position = Vector2((screen.x - 140.0) / 2.0, screen.y * 0.52)
+	retry_button.pressed.connect(_on_retry)
+	over_panel.add_child(retry_button)
+	shop_button = Button.new()
+	shop_button.text = "SHOP"
+	shop_button.size = Vector2(140, 30)
+	shop_button.position = Vector2((screen.x - 140.0) / 2.0, screen.y * 0.52 + 38.0)
+	shop_button.pressed.connect(_on_shop)
+	over_panel.add_child(shop_button)
 
 	# Coins and best height, top left under the hearts.
 	Save.ensure_loaded()
 	coin_label = Label.new()
 	Palette.outline(coin_label)
-	coin_label.add_theme_font_size_override("font_size", 10)
+	coin_label.add_theme_font_size_override("font_size", 16)
 	coin_label.position = Vector2(6.0, 20.0)
-	coin_label.size = Vector2(120.0, 30.0)
+	coin_label.size = Vector2(150.0, 40.0)
 	$HUD.add_child(coin_label)
 
 	# The launch meter lives on the HUD, near the bottom of the screen.
@@ -175,11 +211,14 @@ func _physics_process(delta: float) -> void:
 	just_launched = false
 	var tapped := Input.is_action_just_pressed("launch") or Input.is_action_just_pressed("parry")
 
-	# After landing: wait a moment, then a tap goes back to the menu.
+	# When the run is over: wait a moment, then show the buttons.
+	# The wait means a late tap cannot hit one by accident. On a keyboard, Up tries again.
 	if run == Run.OVER:
 		over_timer -= delta
-		if tapped and over_timer <= 0.0:
-			get_tree().change_scene_to_file("res://menu.tscn")
+		if over_timer <= 0.0:
+			over_panel.visible = true
+			if Input.is_action_just_pressed("launch"):
+				_on_retry()
 		_update_hud()
 		return
 
@@ -202,6 +241,11 @@ func _physics_process(delta: float) -> void:
 			left_ground = not is_on_floor()
 		elif is_on_floor():
 			_end_run()   # touching the ground ends the run
+		# With no hearts left, he plummets, and after a moment of that the run is over.
+		if run == Run.FLYING and hearts <= 0 and is_falling():
+			disarmed_fall += delta
+			if disarmed_fall >= disarmed_end_delay:
+				_end_run()
 
 	_update_state(delta)
 	_update_blink(delta)
@@ -264,8 +308,16 @@ func _end_run() -> void:
 	var height := int(max_rise / pixels_per_meter)
 	var earned := run_coins()
 	var new_best := Save.record_run(height, earned)
-	message.text = "Run over\nHeight: %d m\nBest: %d m%s\nCoins: +%d  (total %d)\nTap for the menu" % [height, Save.best_height, " (new!)" if new_best else "", earned, Save.coins]
+	message.text = "Run over\nHeight: %d m\nBest: %d m%s\nCoins: +%d\nTotal: %d" % [height, Save.best_height, " (new!)" if new_best else "", earned, Save.coins]
 	message.visible = true
+	over_dim.visible = true
+
+func _on_retry() -> void:
+	get_tree().reload_current_scene()
+
+func _on_shop() -> void:
+	Save.open_shop = true
+	get_tree().change_scene_to_file("res://menu.tscn")
 
 # Coins earned so far this run: parries plus height.
 func run_coins() -> int:
@@ -380,12 +432,13 @@ func _update_hud() -> void:
 		coin_label.text = ""
 	var rise := maxf(start_y - position.y, 0.0) if run == Run.FLYING else 0.0
 	height_label.text = "%d m" % int(rise / pixels_per_meter)
+	height_label.visible = (run != Run.OVER)
 
 # The message above his head while he waits on the ground.
 func _update_hint() -> void:
 	hint.visible = (run == Run.WAITING)
 	if tilt == null:
-		hint.text = "Tap or press Up to stop\nthe needle in the green\nArrow keys steer" if use_meter else "Tap or press Up to launch\nArrow keys steer"
+		hint.text = "Tap or press Up\nto stop the needle\nArrow keys steer" if use_meter else "Tap or press Up\nto launch\nArrow keys steer"
 		return
 	match str(tilt.state):
 		"needs-tap":
@@ -398,6 +451,6 @@ func _update_hint() -> void:
 			if int(tilt.count) == 0:
 				hint.text = "Waiting for the sensor..."
 			else:
-				hint.text = "Tap to stop the needle\nin the green. Lean to steer" if use_meter else "Tap to launch\nLean to steer"
+				hint.text = "Tap to stop the\nneedle in green\nLean to steer" if use_meter else "Tap to launch\nLean to steer"
 		_:
 			hint.text = "Tilt error: " + str(tilt.error)

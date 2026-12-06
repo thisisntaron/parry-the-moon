@@ -28,11 +28,11 @@ var label: Label
 
 func _ready() -> void:
 	label = Label.new()
-	label.add_theme_font_size_override("font_size", 10)
+	label.add_theme_font_size_override("font_size", 16)
 	Palette.outline(label)
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	label.size = Vector2(size.x, 14.0)
-	label.position = Vector2(0.0, -18.0)
+	label.size = Vector2(size.x, 20.0)
+	label.position = Vector2(0.0, -26.0)
 	label.visible = false
 	add_child(label)
 	visible = false

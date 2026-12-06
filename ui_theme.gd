@@ -18,10 +18,10 @@ static func _box(fill: Color, border: Color = Palette.BLACK) -> StyleBoxFlat:
 
 static func make() -> Theme:
 	var t := Theme.new()
-	t.default_font_size = 10
+	t.default_font_size = 16
 	t.set_color("font_color", "Label", Palette.WHITE)
 	t.set_color("font_outline_color", "Label", Palette.BLACK)
-	t.set_constant("outline_size", "Label", 2)
+	t.set_constant("outline_size", "Label", 1)
 	t.set_stylebox("panel", "Panel", _box(Palette.NAVY))
 	t.set_stylebox("normal", "Button", _box(Palette.ROSE))
 	t.set_stylebox("hover", "Button", _box(Palette.PINK))
@@ -32,5 +32,5 @@ static func make() -> Theme:
 		t.set_color(state, "Button", Palette.WHITE)
 	t.set_color("font_disabled_color", "Button", Palette.AQUA)
 	t.set_color("font_outline_color", "Button", Palette.BLACK)
-	t.set_constant("outline_size", "Button", 2)
+	t.set_constant("outline_size", "Button", 1)
 	return t
