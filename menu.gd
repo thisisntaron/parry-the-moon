@@ -6,6 +6,8 @@ const MAIN_SCENE := "res://main.tscn"
 
 var home: Control
 var shop: Control
+var cheats: Control
+var godmode_button: Button
 var home_coins: Label
 var shop_coins: Label
 var rows := {}     # upgrade id -> {"title": Label, "button": Button}
@@ -24,8 +26,10 @@ func _ready() -> void:
 
 	home = _build_home(screen)
 	shop = _build_shop(screen)
+	cheats = _build_cheats(screen)
 	add_child(home)
 	add_child(shop)
+	add_child(cheats)
 	_show(shop if Save.open_shop else home)
 	Save.open_shop = false
 
@@ -64,6 +68,18 @@ func _label(text: String, pos: Vector2, label_size: Vector2, font_size: int, par
 	l.add_theme_font_size_override("font_size", _snap(font_size))
 	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(l)
+	l.size = label_size   # set again after wrapping is on, or the label can shrink and run off screen
+	return l
+
+
+# A small left aligned note. The lines are broken by hand (\n), so it never depends on auto wrapping.
+func _note(text: String, pos: Vector2, parent: Node) -> Label:
+	var l := Label.new()
+	l.text = text
+	l.position = pos
+	l.add_theme_font_size_override("font_size", 8)
+	l.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(l)
 	return l
 
 
@@ -79,6 +95,7 @@ func _button(text: String, pos: Vector2, button_size: Vector2, parent: Node) -> 
 func _show(which: Control) -> void:
 	home.visible = (which == home)
 	shop.visible = (which == shop)
+	cheats.visible = (which == cheats)
 	_refresh()
 
 
@@ -94,11 +111,30 @@ func _build_home(screen: Vector2) -> Control:
 	play.pressed.connect(_play)
 	var shop_button := _button("SHOP", Vector2(screen.x / 2.0 - 70.0, 240.0), Vector2(140.0, 32.0), c)
 	shop_button.pressed.connect(func(): _show(shop))
+	var cheats_button := _button("CHEATS", Vector2(screen.x / 2.0 - 70.0, 280.0), Vector2(140.0, 28.0), c)
+	cheats_button.pressed.connect(func(): _show(cheats))
 	return c
 
 
 func _play() -> void:
 	get_tree().change_scene_to_file(MAIN_SCENE)
+
+
+# ---------- the cheat menu
+
+func _build_cheats(screen: Vector2) -> Control:
+	var c := Control.new()
+	c.size = screen
+	_label("CHEATS", Vector2(0.0, 8.0), Vector2(screen.x, 20.0), 16, c)
+	_note("Runs with a cheat on\nnever save coins or height.", Vector2(10.0, 34.0), c)
+	godmode_button = _button("", Vector2(12.0, 70.0), Vector2(screen.x - 24.0, 30.0), c)
+	godmode_button.pressed.connect(func():
+		Cheats.godmode = not Cheats.godmode
+		_refresh())
+	_note("Godmode: enemies can't hurt\nyou and you fly up with no\ngravity. Tap END to finish.", Vector2(10.0, 106.0), c)
+	var back := _button("BACK", Vector2(screen.x / 2.0 - 50.0, 170.0), Vector2(100.0, 26.0), c)
+	back.pressed.connect(func(): _show(home))
+	return c
 
 
 # ---------- the shop
@@ -139,6 +175,7 @@ func _refresh() -> void:
 	var line := "Coins: %d\nBest: %d m" % [Save.coins, Save.best_height]
 	home_coins.text = line
 	shop_coins.text = "Coins: %d" % Save.coins
+	godmode_button.text = "GODMODE: %s" % ("ON" if Cheats.godmode else "OFF")
 	for def in Upgrades.CATALOG:
 		var id: String = def["id"]
 		var row: Dictionary = rows[id]

@@ -18,6 +18,7 @@ enum Run { WAITING, FLYING, OVER }
 @export var steer_speed := 260.0    # top sideways speed in pixels per second
 @export var max_tilt := 10.0        # degrees of lean (past the dead zone) for full speed
 @export var dead_zone := 2.0        # degrees of lean near level that count as level
+@export var godmode_climb := 250.0  # cheat: how fast he rises with godmode on
 @export var max_hearts := 3         # hits he can take before he is disarmed
 @export var blink_time := 0.5       # seconds he blinks after a hit
 @export var flash_time := 0.15      # seconds he is solid white right after a hit
@@ -57,6 +58,8 @@ var launch_power := 1.0   # how hard the last launch was, from 0 to 1
 var parry_coins := 0      # coins earned from parries this run
 var coin_label: Label
 var disarmed_fall := 0.0   # how long he has been falling with no hearts
+var cheat_label: Label     # says CHEATS ON while a cheat is active
+var end_button: Button     # godmode never ends a run by itself, so this ends it
 var over_panel: Control   # the game over buttons
 var over_dim: ColorRect   # darkens the screen behind the game over text
 var retry_button: Button
@@ -192,6 +195,25 @@ func _ready() -> void:
 	coin_label.size = Vector2(150.0, 40.0)
 	$HUD.add_child(coin_label)
 
+	# While a cheat is on: a reminder, and (with godmode) a button to end the run.
+	if Cheats.any_on():
+		cheat_label = Label.new()
+		Palette.outline(cheat_label)
+		cheat_label.text = "CHEATS ON"
+		cheat_label.add_theme_font_size_override("font_size", 16)
+		cheat_label.position = Vector2(6.0, 56.0)
+		cheat_label.size = Vector2(150.0, 20.0)
+		cheat_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		$HUD.add_child(cheat_label)
+	if Cheats.godmode:
+		end_button = Button.new()
+		end_button.theme = UITheme.make()
+		end_button.text = "END"
+		end_button.size = Vector2(56.0, 22.0)
+		end_button.position = Vector2(screen.x - 62.0, 26.0)
+		end_button.pressed.connect(_end_run)
+		$HUD.add_child(end_button)
+
 	# The launch meter lives on the HUD, near the bottom of the screen.
 	meter = LaunchMeter.new()
 	meter.size = Vector2(120.0, 12.0)
@@ -269,7 +291,11 @@ func _physics_process(delta: float) -> void:
 		_update_hud()
 		return
 
-	if not is_on_floor():
+	if Cheats.godmode and run == Run.FLYING:
+		# Cheat: no gravity. He climbs at a steady speed and steers like normal.
+		velocity.y = -godmode_climb
+		velocity.x = _get_steer() * steer_speed
+	elif not is_on_floor():
 		var pull := gravity if velocity.y < 0.0 else (fall_gravity if hearts > 0 else plummet_gravity)
 		var cap := max_fall_speed if hearts > 0 else plummet_speed
 		velocity.y = minf(velocity.y + pull * delta, cap)
@@ -355,8 +381,14 @@ func _end_run() -> void:
 	arc.visible = false
 	var height := int(max_rise / pixels_per_meter)
 	var earned := run_coins()
-	var new_best := Save.record_run(height, earned)
-	message.text = "Run over\nHeight: %d m\nBest: %d m%s\nCoins: +%d\nTotal: %d" % [height, Save.best_height, " (new!)" if new_best else "", earned, Save.coins]
+	if end_button != null:
+		end_button.visible = false
+	if Cheats.any_on():
+		# Cheat runs do not count, so nothing is saved.
+		message.text = "Run over\nHeight: %d m\nCheats were on,\nnothing saved" % height
+	else:
+		var new_best := Save.record_run(height, earned)
+		message.text = "Run over\nHeight: %d m\nBest: %d m%s\nCoins: +%d\nTotal: %d" % [height, Save.best_height, " (new!)" if new_best else "", earned, Save.coins]
 	message.visible = true
 	over_dim.visible = true
 
@@ -467,7 +499,7 @@ func boost(strength: float) -> void:
 # Called by an enemy that got through: lose a heart, flash white, and pop upward.
 # Rising means he passes through enemies, so the pop is also a short safe moment.
 func take_hit() -> void:
-	if run != Run.FLYING:
+	if run != Run.FLYING or Cheats.godmode:
 		return
 	_hurt(hit_pop)
 

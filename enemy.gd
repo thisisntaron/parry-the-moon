@@ -349,7 +349,7 @@ func _check_contact(falling: bool = true) -> void:
 	elif under and player.state == player.State.GUARD:
 		player.guard_hit()
 		_resolve("Guarded", Palette.AQUA)
-	elif falling:
+	elif falling and not Cheats.godmode:
 		for body in get_overlapping_bodies():
 			if body.is_in_group("player"):
 				body.take_hit()
