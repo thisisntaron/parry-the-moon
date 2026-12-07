@@ -3,38 +3,38 @@ extends CharacterBody2D
 enum State { READY, PARRY, GUARD, COOLDOWN }
 enum Run { WAITING, FLYING, OVER }
 
-@export var gravity := 400.0        # how fast he slows down while rising
-@export var fall_gravity := 260.0   # how fast he speeds up while falling (lower is floatier)
-@export var launch_speed := 900.0   # how fast he leaves the ground at full power
+@export var gravity := 400.0 * Metrics.K        # how fast he slows down while rising
+@export var fall_gravity := 260.0 * Metrics.K   # how fast he speeds up while falling (lower is floatier)
+@export var launch_speed := 900.0 * Metrics.K   # how fast he leaves the ground at full power
 @export var use_meter := true       # launching is a timing game; turn off to launch at full power on a tap
-@export var max_fall_speed := 420.0 # he never falls faster than this, so landings stay possible
-@export var plummet_speed := 1000.0 # once disarmed, he drops this fast (nothing can touch him)
-@export var plummet_gravity := 1200.0 # and he speeds up this hard while disarmed
+@export var max_fall_speed := 420.0 * Metrics.K # he never falls faster than this, so landings stay possible
+@export var plummet_speed := 1000.0 * Metrics.K # once disarmed, he drops this fast (nothing can touch him)
+@export var plummet_gravity := 1200.0 * Metrics.K # and he speeds up this hard while disarmed
 @export var parry_window := 0.15    # seconds a parry stays active
 @export var perfect_window := 0.06  # the first slice of the window that counts as perfect
 @export var cooldown_time := 0.25   # lockout after a missed parry or a guard
-@export var perfect_boost := 500.0  # upward speed from a perfect parry
-@export var normal_boost := 300.0   # upward speed from a late parry
-@export var steer_speed := 260.0    # top sideways speed in pixels per second
+@export var perfect_boost := 500.0 * Metrics.K  # upward speed from a perfect parry
+@export var normal_boost := 300.0 * Metrics.K   # upward speed from a late parry
+@export var steer_speed := 260.0 * Metrics.K    # top sideways speed in pixels per second
 @export var max_tilt := 10.0        # degrees of lean (past the dead zone) for full speed
 @export var dead_zone := 2.0        # degrees of lean near level that count as level
-@export var godmode_climb := 250.0  # cheat: how fast he rises with godmode on
+@export var godmode_climb := 250.0 * Metrics.K  # cheat: how fast he rises with godmode on
 @export var max_hearts := 3         # hits he can take before he is disarmed
 @export var blink_time := 0.5       # seconds he blinks after a hit
 @export var flash_time := 0.15      # seconds he is solid white right after a hit
-@export var hit_pop := 220.0        # upward kick from a hit (about 60 px of height)
-@export var pixels_per_meter := 10.0   # how many pixels of climbing count as 1 m
+@export var hit_pop := 220.0 * Metrics.K        # upward kick from a hit (about 60 px of height)
+@export var pixels_per_meter := 10.0 * Metrics.K   # how many pixels of climbing count as 1 m
 @export var coins_per_meter := 0.1  # coins for height (0.1 is 1 coin per 10 m)
 @export var coin_rate := 0.6        # multiplies all coins earned in a run (lower means slower)
 @export var normal_parry_coins := 1   # coins for a late parry
 @export var perfect_parry_coins := 2  # coins for a perfect parry
 @export var restart_delay := 0.6    # seconds after the run ends before the game over buttons appear
 @export var disarmed_end_delay := 1.2   # with no hearts left, the run ends after falling this long
-@export var rise_look := -75.0      # camera sits this far above him while he rises (negative is up)
-@export var fall_look := 75.0       # camera sits this far below him while he falls
-@export var zone_size := Vector2(40, 40)   # the parry zone: wide and tall, centered a bit below him
-@export var zone_center := 12.0     # how far below his middle the zone's center sits (used when the sword has no smear art)
-@export var zone_top := 5.0         # with smear art: how far below his middle the zone's top edge is (his hands)
+@export var rise_look := -75.0 * Metrics.K      # camera sits this far above him while he rises (negative is up)
+@export var fall_look := 75.0 * Metrics.K       # camera sits this far below him while he falls
+@export var zone_size := Vector2(40, 40) * Metrics.ART   # the parry zone: wide and tall, centered a bit below him
+@export var zone_center := 12.0 * Metrics.ART     # how far below his middle the zone's center sits (used when the sword has no smear art)
+@export var zone_top := 5.0 * Metrics.ART         # with smear art: how far below his middle the zone's top edge is (his hands)
 @export var look_speed := 5.0       # how quickly the camera swings between the two
 
 var world_width := 180.0  # screen width, read from Project Settings, used for wrapping
@@ -101,7 +101,7 @@ func _ready() -> void:
 	# If the sword has smear art, the art IS the parry zone: its canvas size is the hit area.
 	var smear_path: String = sword.get("smear", "")
 	if smear_path != "" and ResourceLoader.exists(smear_path):
-		zone_size = (load(smear_path) as Texture2D).get_size()
+		zone_size = (load(smear_path) as Texture2D).get_size() * Metrics.ART
 		zone_center = zone_top + zone_size.y / 2.0
 	hearts = max_hearts
 	square.color = Palette.BLUSH
@@ -124,8 +124,8 @@ func _ready() -> void:
 	$ParryZone/CollisionShape2D.position = Vector2(0.0, zone_center)
 	var zone_bottom := zone_center + zone_size.y / 2.0
 	arc.color = Color(1.0, 1.0, 1.0, 0.45)
-	arc.position = Vector2(-zone_size.x / 2.0, 8.0)
-	arc.size = Vector2(zone_size.x, zone_bottom - 8.0)
+	arc.position = Vector2(-zone_size.x / 2.0, 8.0 * Metrics.ART)
+	arc.size = Vector2(zone_size.x, zone_bottom - 8.0 * Metrics.ART)
 
 	Palette.outline(hint)
 	hint.add_theme_font_size_override("font_size", 16)
@@ -133,7 +133,7 @@ func _ready() -> void:
 	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	hint.size = Vector2(200, 80)
 	hint.add_theme_constant_override("line_spacing", -4)
-	hint.position = Vector2(-100, -125)
+	hint.position = Vector2(-100, -150)
 
 	heart_icons = [heart1, heart2, heart3]
 	while heart_icons.size() < max_hearts:   # extra hearts from the shop get their own icons
@@ -208,7 +208,7 @@ func _ready() -> void:
 		Palette.outline(cheat_label)
 		cheat_label.text = "CHEATS ON"
 		cheat_label.add_theme_font_size_override("font_size", 16)
-		cheat_label.position = Vector2(6.0, 56.0)
+		cheat_label.position = Vector2(6.0, 66.0)
 		cheat_label.size = Vector2(150.0, 20.0)
 		cheat_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		$HUD.add_child(cheat_label)
@@ -259,6 +259,7 @@ void fragment() {
 	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sprite.material = sprite_mat
 	sprite.position = square.size / 2.0
+	sprite.scale = Vector2.ONE * Metrics.ART
 	square.add_child(sprite)
 
 	# The sword is its own sprite, drawn in front of him and moved to his hand for each pose.
@@ -268,6 +269,7 @@ void fragment() {
 	sword_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sword_sprite.material = sprite_mat
 	sword_sprite.centered = false
+	sword_sprite.scale = Vector2.ONE * Metrics.ART
 	square.add_child(sword_sprite)
 
 	# Optional: if the equipped sword has smear art, it fills the parry zone while a parry is active.
@@ -278,6 +280,7 @@ void fragment() {
 		smear_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		smear_sprite.position = Vector2(0.0, zone_center)   # the zone is centered here, relative to him
 		smear_sprite.visible = false
+		smear_sprite.scale = Vector2.ONE * Metrics.ART
 		add_child(smear_sprite)
 		move_child(smear_sprite, 0)   # behind him, so his hands stay on top
 	_update_pose()
@@ -471,7 +474,7 @@ func _update_pose() -> void:
 		sword_sprite.flip_v = flipped
 		# The sword's grip is at x 5, and y 2 from the top (or 18 when flipped upside down).
 		var grip := Vector2(5, 18) if flipped else Vector2(5, 2)
-		sword_sprite.position = SWORD_HANDS[pose] - grip
+		sword_sprite.position = (SWORD_HANDS[pose] - grip) * Metrics.ART
 
 func _set_state(new_state: State, duration: float) -> void:
 	state = new_state

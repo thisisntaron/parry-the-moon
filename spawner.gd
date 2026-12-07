@@ -1,19 +1,19 @@
 extends Node2D
 
 const ENEMY_SCENE := preload("res://enemy.tscn")
-const LEDGE_WIDTH := 48.0
+const LEDGE_WIDTH := 48.0 * Metrics.ART
 const LEDGE_COLOR := Palette.NAVY
 
-@export var gap_min := 55.0            # closest two enemies can be, up and down, in pixels
-@export var gap_max := 110.0           # farthest apart two enemies can be, up and down
-@export var first_ledge_height := 140.0   # how far above the start the first enemy sits
-@export var spawn_ahead := 400.0       # keep enemies this far above him
-@export var spawn_below := 550.0       # while he falls, keep enemies this far below him
-@export var refill_margin := 300.0     # new enemies below appear at least this far down, out of sight
-@export var clean_behind := 1200.0     # remove enemies this far below him
+@export var gap_min := 55.0 * Metrics.K            # closest two enemies can be, up and down, in pixels
+@export var gap_max := 110.0 * Metrics.K           # farthest apart two enemies can be, up and down
+@export var first_ledge_height := 140.0 * Metrics.K   # how far above the start the first enemy sits
+@export var spawn_ahead := 400.0 * Metrics.K       # keep enemies this far above him
+@export var spawn_below := 550.0 * Metrics.K       # while he falls, keep enemies this far below him
+@export var refill_margin := 300.0 * Metrics.K     # new enemies below appear at least this far down, out of sight
+@export var clean_behind := 1200.0 * Metrics.K     # remove enemies this far below him
 @export var spread_tries := 8          # how many places to try for each enemy; it takes the roomiest one
-@export var spread_range := 220.0      # only enemies this close up or down count as neighbors
-@export var spread_room := 75.0        # a place with this much room around it is good enough
+@export var spread_range := 220.0 * Metrics.K      # only enemies this close up or down count as neighbors
+@export var spread_room := 75.0 * Metrics.K        # a place with this much room around it is good enough
 @export var altitude_scale := 1.0      # above 1 reaches the later zones sooner (for testing)
 
 var next_y := 0.0
@@ -99,10 +99,10 @@ func _refill_below(player) -> void:
 func _candidate_x(kind: int, width: float) -> float:
 	match kind:
 		Enemy.Kind.IMP, Enemy.Kind.JET:
-			return 24.0 if randf() < 0.5 else width - 24.0   # shooters sit at the sides
+			return 24.0 * Metrics.K if randf() < 0.5 else width - 24.0 * Metrics.K   # shooters sit at the sides
 		Enemy.Kind.ALIEN:
-			return randf_range(50.0, width - 50.0)            # room to swing both ways
-	return randf_range(30.0, width - 30.0)
+			return randf_range(50.0 * Metrics.K, width - 50.0 * Metrics.K)            # room to swing both ways
+	return randf_range(30.0 * Metrics.K, width - 30.0 * Metrics.K)
 
 
 # How far this spot is from its nearest neighbor. Bigger means more room.
@@ -144,7 +144,7 @@ func _make_spot(y: float, player) -> void:
 	if kind in [Enemy.Kind.CRITTER, Enemy.Kind.FROG, Enemy.Kind.IMP]:
 		var plate := ColorRect.new()
 		plate.color = LEDGE_COLOR
-		plate.size = Vector2(LEDGE_WIDTH, 6.0)
+		plate.size = Vector2(LEDGE_WIDTH, 6.0 * Metrics.ART)
 		plate.position = Vector2(-LEDGE_WIDTH / 2.0, 0.0)
 		spot.add_child(plate)
 

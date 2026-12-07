@@ -13,7 +13,7 @@ const CATALOG := [
 
 const GREEN_STEP := 0.015     # added to the meter's green_half per level
 const NEEDLE_STEP := 0.12     # seconds added to the needle's sweep time per level
-const LAUNCH_STEP := 60.0     # launch speed added per level
+const LAUNCH_STEP := 60.0 * Metrics.K     # launch speed added per level
 
 
 static func get_def(id: String) -> Dictionary:

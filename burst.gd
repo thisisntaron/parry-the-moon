@@ -42,5 +42,5 @@ func _draw() -> void:
 	for bit in bits:
 		if bit["life"] <= 0.0:
 			continue
-		var s := 3.0 if bit["life"] > LIFE * 0.4 else 1.0   # big bits shrink to small ones
+		var s := (3.0 if bit["life"] > LIFE * 0.4 else 1.0) * Metrics.ART   # big bits shrink to small ones
 		draw_rect(Rect2(bit["pos"] - Vector2(s, s) / 2.0, Vector2(s, s)), bit["color"])

@@ -6,16 +6,16 @@ enum Phase { SLEEP, WINDUP, LEAP }
 
 # Placeholder look for each kind. Your pixel art replaces these later.
 const SIZES := {
-	Kind.CRITTER: Vector2(12, 12),
-	Kind.FROG: Vector2(12, 12),
-	Kind.IMP: Vector2(11, 13),
-	Kind.ROCK: Vector2(8, 8),
-	Kind.BIRD: Vector2(13, 9),
-	Kind.JET: Vector2(26, 16),
-	Kind.ROCKET: Vector2(10, 5),
-	Kind.ALIEN: Vector2(26, 20),
-	Kind.SHIP: Vector2(28, 18),
-	Kind.BALLOON: Vector2(9, 9),
+	Kind.CRITTER: Vector2(12, 12) * Metrics.ART,
+	Kind.FROG: Vector2(12, 12) * Metrics.ART,
+	Kind.IMP: Vector2(11, 13) * Metrics.ART,
+	Kind.ROCK: Vector2(8, 8) * Metrics.ART,
+	Kind.BIRD: Vector2(13, 9) * Metrics.ART,
+	Kind.JET: Vector2(26, 16) * Metrics.ART,
+	Kind.ROCKET: Vector2(10, 5) * Metrics.ART,
+	Kind.ALIEN: Vector2(26, 20) * Metrics.ART,
+	Kind.SHIP: Vector2(28, 18) * Metrics.ART,
+	Kind.BALLOON: Vector2(9, 9) * Metrics.ART,
 }
 const COLORS := {
 	Kind.CRITTER: Palette.TEAL,
@@ -57,8 +57,8 @@ const FRAMES := {
 # part that can hurt him sits on the hitbox. The balloon's body and the saucer sit above their
 # canvas middles.
 const ART_OFFSETS := {
-	Kind.BALLOON: Vector2(0, 3),
-	Kind.ALIEN: Vector2(0, 4),   # doubled with the art
+	Kind.BALLOON: Vector2(0, 3) * Metrics.ART,
+	Kind.ALIEN: Vector2(0, 4) * Metrics.ART,   # doubled with the art
 }
 
 # Art drawn bigger than its canvas: the jet and the ship are shown at twice their size. Whole
@@ -70,27 +70,27 @@ const ART_SCALE := {
 }
 
 @export var kind := Kind.CRITTER
-@export var wake_distance := 400.0   # how close he must be (up or down) for it to notice him
-@export var drift_speed := 30.0      # critter: how fast it floats up
+@export var wake_distance := 400.0 * Metrics.K   # how close he must be (up or down) for it to notice him
+@export var drift_speed := 30.0 * Metrics.K      # critter: how fast it floats up
 @export var walk_frame_time := 0.25  # critter: seconds each walking frame shows
 @export var windup_time := 0.6       # frog: pause before the leap
-@export var leap_speed := 260.0      # frog: how fast it leaves the ground
-@export var leap_gravity := 220.0    # frog: how hard it is pulled back down, so every leap has an apex
+@export var leap_speed := 260.0 * Metrics.K      # frog: how fast it leaves the ground
+@export var leap_gravity := 220.0 * Metrics.K    # frog: how hard it is pulled back down, so every leap has an apex
 @export var throw_interval := 1.6    # imp: seconds between rocks
 @export var warning_time := 0.4      # imp: seconds of wind up pose before the throw
 @export var throw_pose_time := 0.25  # imp: seconds the throw pose shows after the rock leaves
-@export var rock_speed := 110.0      # imp: how fast a rock flies
-@export var bird_speed := 70.0       # bird: how fast it flies across
+@export var rock_speed := 110.0 * Metrics.K      # imp: how fast a rock flies
+@export var bird_speed := 70.0 * Metrics.K       # bird: how fast it flies across
 @export var flap_time := 0.2         # bird: seconds each wing pose shows
-@export var ship_speed := 130.0      # rocket ship: how fast it flies across
+@export var ship_speed := 130.0 * Metrics.K      # rocket ship: how fast it flies across
 @export var flame_time := 0.1        # rocket ship: seconds each flame pose shows
-@export var weave_width := 40.0      # alien: how far it swings left and right
+@export var weave_width := 40.0 * Metrics.K      # alien: how far it swings left and right
 @export var weave_speed := 2.0       # alien: how fast it swings
-@export var balloon_speed := 22.0     # balloon: how fast it drifts sideways
-@export var balloon_bob := 8.0        # balloon: how far it bobs up and down
+@export var balloon_speed := 22.0 * Metrics.K     # balloon: how fast it drifts sideways
+@export var balloon_bob := 8.0 * Metrics.K        # balloon: how far it bobs up and down
 @export var jet_interval := 2.4      # jet: seconds between rockets
-@export var jet_speed := 40.0        # jet: how fast it cruises across while it shoots
-@export var rocket_speed := 130.0    # jet's rocket: how fast it flies
+@export var jet_speed := 40.0 * Metrics.K        # jet: how fast it cruises across while it shoots
+@export var rocket_speed := 130.0 * Metrics.K    # jet's rocket: how fast it flies
 @export var rocket_turn := 1.6       # jet's rocket: how fast it can turn toward him (radians per second)
 
 var resolved := false
@@ -126,7 +126,7 @@ func _ready() -> void:
 		sprite.hframes = grid.x
 		sprite.vframes = grid.y
 		sprite.position = ART_OFFSETS.get(kind, Vector2.ZERO)
-		sprite.scale = Vector2.ONE * ART_SCALE.get(kind, 1.0)
+		sprite.scale = Vector2.ONE * ART_SCALE.get(kind, 1.0) * Metrics.ART
 		add_child(sprite)
 		rect.visible = false   # the square only comes back for the hit flash
 	if kind == Kind.BIRD:
@@ -218,7 +218,7 @@ func _frog(delta: float, alert: bool, player) -> void:
 			global_position.x = wrapf(global_position.x, 0.0, player.world_width)   # leaves one edge, comes back the other
 			timer -= delta
 			# It is gone once it has fallen well below him (or after a long time, as a backstop).
-			if timer <= 0.0 or global_position.y > player.global_position.y + 450.0:
+			if timer <= 0.0 or global_position.y > player.global_position.y + 450.0 * Metrics.K:
 				queue_free()
 
 
@@ -382,7 +382,7 @@ func _resolve(message: String, color: Color) -> void:
 	await get_tree().create_timer(0.08).timeout
 	var perfect := message == "Perfect parry!"
 	var colors: Array = [color, Palette.WHITE, Palette.ICE] if perfect else [color, Palette.WHITE]
-	Burst.spawn(get_tree().current_scene, global_position, colors, 10 if perfect else 6, 110.0 if perfect else 70.0)
+	Burst.spawn(get_tree().current_scene, global_position, colors, 10 if perfect else 6, 110.0 * Metrics.K if perfect else 70.0 * Metrics.K)
 	queue_free()
 
 

@@ -4,17 +4,17 @@
 [ext_resource type="Script" uid="uid://b10r1y8oxxxch" path="res://spawner.gd" id="2_0xm2m"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_54261"]
-size = Vector2(360, 200)
+size = Vector2(640, 200)
 
 [node name="Main" type="Node2D" unique_id=751996347]
 
 [node name="ground" type="StaticBody2D" parent="." unique_id=1504642128]
-position = Vector2(90, 380)
+position = Vector2(160, 496)
 
 [node name="ColorRect" type="ColorRect" parent="ground" unique_id=1907584939]
-offset_left = -180.0
+offset_left = -320.0
 offset_top = -100.0
-offset_right = 180.0
+offset_right = 320.0
 offset_bottom = 400.0
 color = Color(0, 0.62531865, 0.26690006, 1)
 
@@ -22,7 +22,7 @@ color = Color(0, 0.62531865, 0.26690006, 1)
 shape = SubResource("RectangleShape2D_54261")
 
 [node name="Player" parent="." unique_id=1042430367 instance=ExtResource("1_ig7tw")]
-position = Vector2(90, 270)
+position = Vector2(160, 380)
 
 [node name="Spawner" type="Node2D" parent="." unique_id=566249812]
 script = ExtResource("2_0xm2m")
