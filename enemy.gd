@@ -13,7 +13,7 @@ const SIZES := {
 	Kind.BIRD: Vector2(13, 9),
 	Kind.JET: Vector2(26, 16),
 	Kind.ROCKET: Vector2(10, 5),
-	Kind.ALIEN: Vector2(13, 10),
+	Kind.ALIEN: Vector2(26, 20),
 	Kind.SHIP: Vector2(28, 18),
 	Kind.BALLOON: Vector2(9, 9),
 }
@@ -58,7 +58,7 @@ const FRAMES := {
 # canvas middles.
 const ART_OFFSETS := {
 	Kind.BALLOON: Vector2(0, 3),
-	Kind.ALIEN: Vector2(0, 2),
+	Kind.ALIEN: Vector2(0, 4),   # doubled with the art
 }
 
 # Art drawn bigger than its canvas: the jet and the ship are shown at twice their size. Whole
@@ -66,6 +66,7 @@ const ART_OFFSETS := {
 const ART_SCALE := {
 	Kind.JET: 2.0,
 	Kind.SHIP: 2.0,
+	Kind.ALIEN: 2.0,
 }
 
 @export var kind := Kind.CRITTER
@@ -73,7 +74,8 @@ const ART_SCALE := {
 @export var drift_speed := 30.0      # critter: how fast it floats up
 @export var walk_frame_time := 0.25  # critter: seconds each walking frame shows
 @export var windup_time := 0.6       # frog: pause before the leap
-@export var leap_speed := 200.0      # frog: how fast it leaps
+@export var leap_speed := 260.0      # frog: how fast it leaves the ground
+@export var leap_gravity := 220.0    # frog: how hard it is pulled back down, so every leap has an apex
 @export var throw_interval := 1.6    # imp: seconds between rocks
 @export var warning_time := 0.4      # imp: seconds of wind up pose before the throw
 @export var throw_pose_time := 0.25  # imp: seconds the throw pose shows after the rock leaves
@@ -208,12 +210,15 @@ func _frog(delta: float, alert: bool, player) -> void:
 				sprite.frame = 2
 				sprite.flip_h = false
 				velocity = _aim_at(player, leap_speed) * leap_speed
-				timer = 3.0
+				timer = 12.0
 		Phase.LEAP:
+			# A real jump: gravity bends the path, so it rises, reaches an apex, and falls back.
+			velocity.y += leap_gravity * delta
 			global_position += velocity * delta
 			global_position.x = wrapf(global_position.x, 0.0, player.world_width)   # leaves one edge, comes back the other
 			timer -= delta
-			if timer <= 0.0:
+			# It is gone once it has fallen well below him (or after a long time, as a backstop).
+			if timer <= 0.0 or global_position.y > player.global_position.y + 450.0:
 				queue_free()
 
 
