@@ -13,7 +13,7 @@ const SIZES := {
 	Kind.BIRD: Vector2(13, 9),
 	Kind.JET: Vector2(13, 8),
 	Kind.ROCKET: Vector2(10, 5),
-	Kind.ALIEN: Vector2(14, 14),
+	Kind.ALIEN: Vector2(13, 10),
 	Kind.SHIP: Vector2(22, 12),
 	Kind.BALLOON: Vector2(9, 9),
 }
@@ -40,6 +40,7 @@ const TEXTURES := {
 	Kind.IMP: preload("res://art/imp.png"),
 	Kind.BALLOON: preload("res://art/balloon.png"),
 	Kind.JET: preload("res://art/jet.png"),
+	Kind.ALIEN: preload("res://art/alien.png"),
 }
 # Art that holds several frames: how many columns and rows the sheet has. Frames are numbered
 # left to right, then top to bottom (0 is the top left).
@@ -51,9 +52,11 @@ const FRAMES := {
 	Kind.BALLOON: Vector2i(2, 2),  # slight left, further left, full right, slight right
 }
 # Art whose hit area is not in the middle of its canvas: how far to slide the art so the
-# part that can hurt him sits on the hitbox. The balloon's body is above its canvas middle.
+# part that can hurt him sits on the hitbox. The balloon's body and the saucer sit above their
+# canvas middles.
 const ART_OFFSETS := {
 	Kind.BALLOON: Vector2(0, 3),
+	Kind.ALIEN: Vector2(0, 2),
 }
 
 @export var kind := Kind.CRITTER
