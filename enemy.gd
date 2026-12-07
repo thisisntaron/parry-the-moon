@@ -10,7 +10,7 @@ const SIZES := {
 	Kind.FROG: Vector2(12, 12),
 	Kind.IMP: Vector2(12, 16),
 	Kind.ROCK: Vector2(8, 8),
-	Kind.BIRD: Vector2(16, 10),
+	Kind.BIRD: Vector2(13, 9),
 	Kind.JET: Vector2(20, 8),
 	Kind.ROCKET: Vector2(10, 5),
 	Kind.ALIEN: Vector2(14, 14),
@@ -36,11 +36,13 @@ const TEXTURES := {
 	Kind.ROCKET: preload("res://art/rocket.png"),
 	Kind.FROG: preload("res://art/frog.png"),
 	Kind.CRITTER: preload("res://art/critter.png"),
+	Kind.BIRD: preload("res://art/bird.png"),
 }
 # Art that is a row of frames side by side: how many frames the sheet holds.
 const FRAMES := {
 	Kind.FROG: 3,   # chilling, getting ready, jumping (one per phase)
 	Kind.CRITTER: 3,   # idle, then two walking frames that take turns
+	Kind.BIRD: 2,      # wings up, wings down
 }
 
 @export var kind := Kind.CRITTER
@@ -52,6 +54,7 @@ const FRAMES := {
 @export var throw_interval := 1.6    # imp: seconds between rocks
 @export var rock_speed := 110.0      # imp: how fast a rock flies
 @export var bird_speed := 70.0       # bird: how fast it flies across
+@export var flap_time := 0.2         # bird: seconds each wing pose shows
 @export var ship_speed := 130.0      # rocket ship: how fast it flies across
 @export var weave_width := 40.0      # alien: how far it swings left and right
 @export var weave_speed := 2.0       # alien: how fast it swings
@@ -92,6 +95,8 @@ func _ready() -> void:
 		sprite.hframes = FRAMES.get(kind, 1)
 		add_child(sprite)
 		rect.visible = false   # the square only comes back for the hit flash
+	if kind == Kind.BIRD:
+		timer = randf() * flap_time * 2.0   # so a flock does not flap in step
 	if kind == Kind.IMP:
 		timer = throw_interval * 0.5   # the first rock comes sooner
 	if kind == Kind.JET:
@@ -221,6 +226,12 @@ func _rocket(delta: float, player) -> void:
 func _flyer(delta: float, alert: bool, player, speed: float) -> void:
 	if not awake and alert:
 		awake = true
+	if kind == Kind.BIRD:
+		# Flap all the time (a bird hovering still looks alive), and face the way it flies.
+		# The art faces right, so flip it when it flies left.
+		timer += delta
+		sprite.frame = int(timer / flap_time) % 2
+		sprite.flip_h = dir < 0.0
 	if awake:
 		global_position.x = wrapf(global_position.x + dir * speed * delta, 0.0, player.world_width)
 
