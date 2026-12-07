@@ -8,7 +8,7 @@ enum Phase { SLEEP, WINDUP, LEAP }
 const SIZES := {
 	Kind.CRITTER: Vector2(12, 12),
 	Kind.FROG: Vector2(12, 12),
-	Kind.IMP: Vector2(12, 16),
+	Kind.IMP: Vector2(11, 13),
 	Kind.ROCK: Vector2(8, 8),
 	Kind.BIRD: Vector2(13, 9),
 	Kind.JET: Vector2(20, 8),
@@ -37,12 +37,15 @@ const TEXTURES := {
 	Kind.FROG: preload("res://art/frog.png"),
 	Kind.CRITTER: preload("res://art/critter.png"),
 	Kind.BIRD: preload("res://art/bird.png"),
+	Kind.IMP: preload("res://art/imp.png"),
 }
-# Art that is a row of frames side by side: how many frames the sheet holds.
+# Art that holds several frames: how many columns and rows the sheet has. Frames are numbered
+# left to right, then top to bottom (0 is the top left).
 const FRAMES := {
-	Kind.FROG: 3,   # chilling, getting ready, jumping (one per phase)
-	Kind.CRITTER: 3,   # idle, then two walking frames that take turns
-	Kind.BIRD: 2,      # wings up, wings down
+	Kind.FROG: Vector2i(3, 1),     # chilling, getting ready, jumping (one per phase)
+	Kind.CRITTER: Vector2i(3, 1),  # idle, then two walking frames that take turns
+	Kind.BIRD: Vector2i(2, 1),     # wings up, wings down
+	Kind.IMP: Vector2i(2, 2),      # idle, wind up (rock in hand), throw
 }
 
 @export var kind := Kind.CRITTER
@@ -52,6 +55,8 @@ const FRAMES := {
 @export var windup_time := 0.6       # frog: pause before the leap
 @export var leap_speed := 200.0      # frog: how fast it leaps
 @export var throw_interval := 1.6    # imp: seconds between rocks
+@export var warning_time := 0.4      # imp: seconds of wind up pose before the throw
+@export var throw_pose_time := 0.25  # imp: seconds the throw pose shows after the rock leaves
 @export var rock_speed := 110.0      # imp: how fast a rock flies
 @export var bird_speed := 70.0       # bird: how fast it flies across
 @export var flap_time := 0.2         # bird: seconds each wing pose shows
@@ -75,6 +80,7 @@ var home_x := 0.0        # alien: the middle of its swing
 var weave_t := 0.0
 var home_y := 0.0        # balloon: the middle of its bobbing
 var sprite: Sprite2D = null   # the art, when this kind has some
+var throw_pose_left := 0.0    # imp: counts down while the throw pose shows
 
 @onready var rect: ColorRect = $ColorRect
 
@@ -92,7 +98,9 @@ func _ready() -> void:
 	if TEXTURES.has(kind):
 		sprite = Sprite2D.new()
 		sprite.texture = TEXTURES[kind]
-		sprite.hframes = FRAMES.get(kind, 1)
+		var grid: Vector2i = FRAMES.get(kind, Vector2i(1, 1))
+		sprite.hframes = grid.x
+		sprite.vframes = grid.y
 		add_child(sprite)
 		rect.visible = false   # the square only comes back for the hit flash
 	if kind == Kind.BIRD:
@@ -187,13 +195,23 @@ func _frog(delta: float, alert: bool, player) -> void:
 
 # Imp and jet: while he is falling nearby, shoot something at him now and then.
 func _shooter(delta: float, alert: bool, player, interval: float, shot_kind: int, shot_speed: float) -> void:
+	if sprite != null:
+		# The imp art faces right, so flip it when he is on the imp's left.
+		sprite.flip_h = player.global_position.x < global_position.x
+		throw_pose_left -= delta
 	if not alert:
 		rect.color = base_color
+		if sprite != null:
+			sprite.frame = 0   # idle
 		return
 	timer -= delta
 	rect.color = base_color.lightened(0.5) if timer < 0.3 else base_color   # warning flash
+	if sprite != null:
+		# 2 throw (just let go), 1 wind up (the warning), 0 idle in between.
+		sprite.frame = 2 if throw_pose_left > 0.0 else (1 if timer < warning_time else 0)
 	if timer <= 0.0:
 		timer = interval
+		throw_pose_left = throw_pose_time
 		var shot = load("res://enemy.tscn").instantiate()
 		shot.kind = shot_kind
 		shot.velocity = _aim_at(player, shot_speed) * shot_speed
