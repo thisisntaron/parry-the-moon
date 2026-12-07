@@ -6,7 +6,7 @@ enum Phase { SLEEP, WINDUP, LEAP }
 
 # Placeholder look for each kind. Your pixel art replaces these later.
 const SIZES := {
-	Kind.CRITTER: Vector2(18, 12),
+	Kind.CRITTER: Vector2(12, 12),
 	Kind.FROG: Vector2(12, 12),
 	Kind.IMP: Vector2(12, 16),
 	Kind.ROCK: Vector2(8, 8),
@@ -35,15 +35,18 @@ const TEXTURES := {
 	Kind.ROCK: preload("res://art/rock.png"),
 	Kind.ROCKET: preload("res://art/rocket.png"),
 	Kind.FROG: preload("res://art/frog.png"),
+	Kind.CRITTER: preload("res://art/critter.png"),
 }
 # Art that is a row of frames side by side: how many frames the sheet holds.
 const FRAMES := {
 	Kind.FROG: 3,   # chilling, getting ready, jumping (one per phase)
+	Kind.CRITTER: 3,   # idle, then two walking frames that take turns
 }
 
 @export var kind := Kind.CRITTER
 @export var wake_distance := 400.0   # how close he must be (up or down) for it to notice him
 @export var drift_speed := 30.0      # critter: how fast it floats up
+@export var walk_frame_time := 0.25  # critter: seconds each walking frame shows
 @export var windup_time := 0.6       # frog: pause before the leap
 @export var leap_speed := 200.0      # frog: how fast it leaps
 @export var throw_interval := 1.6    # imp: seconds between rocks
@@ -144,6 +147,9 @@ func _critter(delta: float, alert: bool) -> void:
 		awake = true
 	if awake:
 		position.y -= drift_speed * delta
+		# Frames 1 and 2 are the two walking poses: swap between them as time passes.
+		timer += delta
+		sprite.frame = 1 + int(timer / walk_frame_time) % 2
 
 
 # Spring frog: wakes, flickers while it crouches, then leaps where he is heading.
