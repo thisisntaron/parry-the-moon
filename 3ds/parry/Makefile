@@ -17,11 +17,14 @@ LIBS     := -lcitro2d -lcitro3d -lctru -lm
 
 all: $(TARGET).3dsx
 
-# The art: tex3ds turns the png files in the repo's art folder into one sprites.t3x file,
-# which goes inside the .3dsx as its romfs.
-romfs/gfx/sprites.t3x: gfx/sprites.t3s $(wildcard ../../art/*.png)
+# The art: tex3ds turns each png in the repo's art folder into a .t3x file, and they all go
+# inside the .3dsx as its romfs. (This list matches the Art list in game.h and the names in main.c.)
+ART  := swordsman sword_basic smear_basic frog critter bird imp balloon jet alien ship rock rocket
+T3X  := $(addprefix romfs/gfx/,$(addsuffix .t3x,$(ART)))
+
+romfs/gfx/%.t3x: ../../art/%.png
 	mkdir -p romfs/gfx
-	tex3ds -i gfx/sprites.t3s -o $@
+	tex3ds -f rgba8888 -o $@ $<
 
 $(TARGET).elf: source/main.c source/game.c source/game.h
 	$(CC) $(CFLAGS) source/main.c source/game.c -o $@ $(LDFLAGS) $(LIBS)
@@ -29,7 +32,7 @@ $(TARGET).elf: source/main.c source/game.c source/game.h
 $(TARGET).smdh:
 	smdhtool --create "Parry the Moon" "Launch, then parry everything" "Aaron" $(CTRULIB)/default_icon.png $@
 
-$(TARGET).3dsx: $(TARGET).elf $(TARGET).smdh romfs/gfx/sprites.t3x
+$(TARGET).3dsx: $(TARGET).elf $(TARGET).smdh $(T3X)
 	3dsxtool $(TARGET).elf $@ --smdh=$(TARGET).smdh --romfs=romfs
 
 clean:

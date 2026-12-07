@@ -13,7 +13,10 @@
 #define SAVE_PATH "sdmc:/3ds/parry_save.txt"
 
 static C2D_TextBuf text_buf;
-static C2D_SpriteSheet sheet;
+static C2D_SpriteSheet sheets[ART_COUNT];   // one file per art sheet; NULL if it did not load
+static bool art_ok = false;
+static const char *ART_FILES[ART_COUNT] = {"swordsman", "sword_basic", "smear_basic", "frog", "critter", "bird", "imp",
+                                            "balloon", "jet", "alien", "ship", "rock", "rocket"};
 static float off_x = 0.0f, off_y = 0.0f;   // moves the tall play area onto whichever screen is being drawn
 
 // How many frames each art sheet holds across and down. Same order as the Art list in game.h.
@@ -59,13 +62,13 @@ static void plat_sprite(void *ud, int art, int frame, float cx, float cy, float 
 {
 	(void)ud;
 	int cols = ART_COLS[art], rows = ART_ROWS[art];
-	if (sheet == NULL) {
+	if (!art_ok) {
 		// no art loaded: a pink square stands in, so the game is still playable
 		float s = 16.0f * scale;
 		C2D_DrawRectSolid(cx - s / 2.0f + off_x, cy - s / 2.0f + off_y, 0.0f, s, s, C2D_Color32(229, 88, 123, 255));
 		return;
 	}
-	C2D_Image img = C2D_SpriteSheetGetImage(sheet, (size_t)art);
+	C2D_Image img = C2D_SpriteSheetGetImage(sheets[art], 0);
 	const Tex3DS_SubTexture *whole = img.subtex;
 	int col = frame % cols, row = frame / cols;
 	float u0 = whole->left + (whole->right - whole->left) * (float)col / (float)cols;
@@ -128,16 +131,17 @@ int main(void)
 	text_buf = C2D_TextBufNew(8192);
 
 	// The art, made by tex3ds from the png files in the art folder.
-	sheet = C2D_SpriteSheetLoad("romfs:/gfx/sprites.t3x");
-	if (sheet != NULL && C2D_SpriteSheetCount(sheet) >= ART_COUNT) {
-		// pixel art wants hard edges, not smoothing
-		for (int i = 0; i < ART_COUNT; i++) {
-			C2D_Image img = C2D_SpriteSheetGetImage(sheet, (size_t)i);
-			C3D_TexSetFilter(img.tex, GPU_NEAREST, GPU_NEAREST);
+	art_ok = true;
+	for (int i = 0; i < ART_COUNT; i++) {
+		char path[64];
+		snprintf(path, sizeof(path), "romfs:/gfx/%s.t3x", ART_FILES[i]);
+		sheets[i] = C2D_SpriteSheetLoad(path);
+		if (sheets[i] == NULL || C2D_SpriteSheetCount(sheets[i]) < 1) {
+			art_ok = false;
+			continue;
 		}
-	} else if (sheet != NULL) {
-		C2D_SpriteSheetFree(sheet);
-		sheet = NULL;
+		// pixel art wants hard edges, not smoothing
+		C3D_TexSetFilter(C2D_SpriteSheetGetImage(sheets[i], 0).tex, GPU_NEAREST, GPU_NEAREST);
 	}
 
 	static Game game;
@@ -203,7 +207,9 @@ int main(void)
 		C3D_FrameEnd(0);
 	}
 
-	if (sheet != NULL) C2D_SpriteSheetFree(sheet);
+	for (int i = 0; i < ART_COUNT; i++) {
+		if (sheets[i] != NULL) C2D_SpriteSheetFree(sheets[i]);
+	}
 	C2D_TextBufDelete(text_buf);
 	romfsExit();
 	C2D_Fini();
