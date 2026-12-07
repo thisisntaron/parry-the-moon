@@ -24,8 +24,7 @@ const SKY := [
 	[100.0, Palette.AQUA],
 	[200.0, Palette.TEAL],
 	[320.0, Palette.DEEP],
-	[420.0, Palette.NAVY],
-	[520.0, Palette.BLACK]
+	[420.0, Palette.NAVY]   # space stops at NAVY so the black outlines still show
 ]
 
 

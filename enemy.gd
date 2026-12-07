@@ -329,13 +329,33 @@ func _check_contact(falling: bool = true) -> void:
 				_resolve("Hit!", Palette.WHITE)
 
 
-# Flash a color for a moment, then vanish for good.
+# Flash white for a blink, then burst into bits and vanish for good.
+# The color says how it ended: a perfect parry gets a bigger, brighter burst.
 func _resolve(message: String, color: Color) -> void:
 	resolved = true
-	rect.visible = true
-	if sprite != null:
-		sprite.visible = false
-	rect.color = color
 	print(message)
-	await get_tree().create_timer(0.25).timeout
+	if sprite != null:
+		sprite.material = _flash_material()   # the art goes solid white
+	else:
+		rect.visible = true
+		rect.color = Palette.WHITE   # kinds without art yet flash their square
+	await get_tree().create_timer(0.08).timeout
+	var perfect := message == "Perfect parry!"
+	var colors: Array = [color, Palette.WHITE, Palette.ICE] if perfect else [color, Palette.WHITE]
+	Burst.spawn(get_tree().current_scene, global_position, colors, 10 if perfect else 6, 110.0 if perfect else 70.0)
 	queue_free()
+
+
+# A material that paints every pixel of the art white.
+func _flash_material() -> ShaderMaterial:
+	var shader := Shader.new()
+	shader.code = """
+shader_type canvas_item;
+void fragment() {
+	vec4 c = texture(TEXTURE, UV);
+	COLOR = vec4(1.0, 1.0, 1.0, c.a);
+}
+"""
+	var mat := ShaderMaterial.new()
+	mat.shader = shader
+	return mat
