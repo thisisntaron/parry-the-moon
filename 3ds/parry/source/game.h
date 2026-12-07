@@ -12,11 +12,11 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// The world is measured in the same units as the Godot game (225 wide), so every number carries over.
-#define WORLD_W 225.0f
+// The world is measured in the same units as the Godot game (320 wide), so every number carries over.
+#define WORLD_W 320.0f
 
 // The two 3DS screens act as one tall play area, 320 pixels wide.
-#define VIEW_SCALE   (320.0f / 225.0f)   // one world unit is this many screen pixels
+#define VIEW_SCALE   1.0f                // one world unit is one screen pixel, so the art is perfectly even
 #define SCREEN_W     320
 #define SCREEN_H     240
 #define SCREEN_GAP   40                  // pixels skipped between the screens, about the width of the hinge

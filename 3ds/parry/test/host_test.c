@@ -96,7 +96,7 @@ int main(void)
 		printf("perfect launch apex: %.1f px (power %.2f)\n", apex, g.launch_power);
 		CHECK(seen, "never reached the top of the launch");
 		CHECK(g.launch_power > 0.999f, "the bot did not get a perfect launch (%.2f)", g.launch_power);
-		CHECK(apex > 985.0f && apex < 1030.0f, "perfect launch should climb about 1012 px, got %.1f", apex);
+		CHECK(apex > 985.0f * (320.0f/225.0f) && apex < 1030.0f * (320.0f/225.0f), "perfect launch should climb about 1012 px, got %.1f", apex);
 	}
 
 	// 2. Meter numbers: green in the middle, fumble at the ends, weaker in between.
@@ -137,7 +137,7 @@ int main(void)
 			}
 			CHECK(done, "seed %u: the run never ended in four minutes", seed);
 		}
-		printf("40 bot runs: %d ended, %ld parries, %ld hits, best climb %.0f px (%d m)\n", ended, total_parries, total_hits, best, (int)(best / 10.0f));
+		printf("40 bot runs: %d ended, %ld parries, %ld hits, best climb %.0f px (%d m)\n", ended, total_parries, total_hits, best, (int)(best / (10.0f * 320.0f / 225.0f)));
 		CHECK(ended == 40, "not every run ended");
 		CHECK(total_parries > 40, "the bot should land parries (%ld)", total_parries);
 	}
@@ -167,7 +167,7 @@ int main(void)
 		for (int i = 0; i < MAX_ENEMIES; i++) g.enemies[i].active = false;
 		g.run = RUN_FLYING; g.grounded = false; g.left_ground = true; g.vy = 100.0f; g.py = 0.0f;
 		g.pstate = PS_PARRY; g.ptimer = 0.15f;
-		g.enemies[0] = (Enemy){ .active = true, .kind = KIND_BIRD, .x = g.px, .y = 22.0f, .spot_y = 27.0f, .dir = 1.0f };
+		g.enemies[0] = (Enemy){ .active = true, .kind = KIND_BIRD, .x = g.px, .y = 40.0f, .spot_y = 49.0f, .dir = 1.0f };
 		game_update(&g, &in, 1.0f / 60.0f);
 		CHECK(g.stat_perfects == 1 && g.vy < -400.0f, "an enemy below should parry perfectly (perfects %d, vy %.0f)", g.stat_perfects, g.vy);
 	}
@@ -193,14 +193,14 @@ int main(void)
 		g.enemies[0] = (Enemy){ .active = true, .spot = true, .kind = KIND_FROG, .x = 100.0f, .y = -100.0f, .spot_y = -94.0f };
 		float top = 1e9f, start = -100.0f; int frames = 0; bool gone = false;
 		for (; frames < 60 * 20; frames++) {
-			g.py = start - 150.0f; g.vy = 0.0f; g.px = 100.0f; g.cam_y = g.py;   // hold him above the frog
+			g.py = start - 400.0f; g.vy = 0.0f; g.px = 100.0f; g.cam_y = g.py;   // hold him above the frog
 			game_update(&g, &in, 1.0f / 60.0f);
 			if (!g.enemies[0].active) { gone = true; break; }
 			if (g.enemies[0].y < top) top = g.enemies[0].y;
 		}
 		printf("frog rose %.0f px, gone after %d frames\n", start - top, frames);
 		CHECK(gone, "the frog should fall away and vanish");
-		CHECK(start - top > 100.0f && start - top < 200.0f, "the frog should rise about 140 px, rose %.0f", start - top);
+		CHECK(start - top > 140.0f && start - top < 280.0f, "the frog should rise about 195 px, rose %.0f", start - top);
 	}
 
 	// 7. Godmode: no damage, climbs without gravity, and nothing is saved.
@@ -220,12 +220,12 @@ int main(void)
 				if (g.max_rise > best) best = g.max_rise;
 				if (frames % 20 == 0) game_draw(&g, &r);
 			}
-			if (g.run == RUN_FLYING && g.max_rise > 20000.0f) break;
+			if (g.run == RUN_FLYING && g.max_rise > 28000.0f) break;
 		}
 		int seen = 0; for (int k = 0; k < KIND_COUNT; k++) seen += kinds[k];
-		printf("godmode: climbed %.0f m, hearts never below %d, %d of %d enemy kinds seen\n", best / 10.0f, hearts_min, seen, KIND_COUNT);
+		printf("godmode: climbed %.0f m, hearts never below %d, %d of %d enemy kinds seen\n", best / (10.0f * 320.0f / 225.0f), hearts_min, seen, KIND_COUNT);
 		CHECK(hearts_min == 3, "godmode took damage");
-		CHECK(best > 15000.0f, "godmode should keep climbing (%.0f)", best);
+		CHECK(best > 22000.0f, "godmode should keep climbing (%.0f)", best);
 		CHECK(seen == KIND_COUNT, "every enemy kind should show up on the way up (%d of %d)", seen, KIND_COUNT);
 		GameInput in; memset(&in, 0, sizeof(in)); in.select = true;
 		game_update(&g, &in, 1.0f / 60.0f);

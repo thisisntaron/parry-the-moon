@@ -6,40 +6,40 @@
 
 // ---------- tuning: the same numbers as the Godot game ----------
 
-#define GRAVITY          400.0f   // slowing down while rising
-#define FALL_GRAVITY     260.0f   // speeding up while falling
-#define LAUNCH_SPEED     900.0f   // at full power
-#define MAX_FALL_SPEED   420.0f
-#define PLUMMET_SPEED    1000.0f  // once disarmed
-#define PLUMMET_GRAVITY  1200.0f
+#define GRAVITY          (400.0f * K)   // slowing down while rising
+#define FALL_GRAVITY     (260.0f * K)   // speeding up while falling
+#define LAUNCH_SPEED     (900.0f * K)   // at full power
+#define MAX_FALL_SPEED   (420.0f * K)
+#define PLUMMET_SPEED    (1000.0f * K)  // once disarmed
+#define PLUMMET_GRAVITY  (1200.0f * K)
 #define DISARMED_END     1.2f     // disarmed and falling this long ends the run
 #define PARRY_WINDOW     0.15f
 #define PERFECT_WINDOW   0.06f
 #define COOLDOWN_TIME    0.25f
-#define PERFECT_BOOST    500.0f
-#define NORMAL_BOOST     300.0f
-#define STEER_SPEED      260.0f
-#define GODMODE_CLIMB    250.0f   // cheat: how fast he rises with godmode on
+#define PERFECT_BOOST    (500.0f * K)
+#define NORMAL_BOOST     (300.0f * K)
+#define STEER_SPEED      (260.0f * K)
+#define GODMODE_CLIMB    (250.0f * K)   // cheat: how fast he rises with godmode on
 #define MAX_HEARTS       3
 #define BLINK_TIME       0.5f
 #define FLASH_TIME       0.15f
-#define HIT_POP          220.0f
-#define PIXELS_PER_METER 10.0f
+#define HIT_POP          (220.0f * K)
+#define PIXELS_PER_METER (10.0f * K)
 #define COINS_PER_METER  0.1f
 #define COIN_RATE        0.6f
 #define NORMAL_PARRY_COINS  1.0f
 #define PERFECT_PARRY_COINS 2.0f
 #define RESTART_DELAY    0.6f
-#define RISE_LOOK        (-75.0f)
-#define FALL_LOOK        75.0f
+#define RISE_LOOK        (-75.0f * K)
+#define FALL_LOOK        (75.0f * K)
 #define LOOK_SPEED       5.0f
-#define PLAYER_HALF      8.0f     // the swordsman is 16 x 16
+#define PLAYER_HALF      (8.0f * ART)     // the swordsman is 16 x 16
 
 // The basic sword: its smear art is 28 x 27 and that is the parry zone. The zone's top edge is
 // 5 below his middle (his hands). A longer sword later just changes these numbers.
-#define ZONE_W           28.0f
-#define ZONE_H           27.0f
-#define ZONE_TOP         5.0f
+#define ZONE_W           (28.0f * ART)
+#define ZONE_H           (27.0f * ART)
+#define ZONE_TOP         (5.0f * ART)
 
 // the launch meter
 #define SWEEP_TIME       0.9f
@@ -53,45 +53,50 @@
 // the shop
 #define GREEN_STEP       0.015f
 #define NEEDLE_STEP      0.12f
-#define LAUNCH_STEP      60.0f
+#define LAUNCH_STEP      (60.0f * K)
 
 // enemies
-#define WAKE_DISTANCE    400.0f
-#define DRIFT_SPEED      30.0f    // critter floats up
+#define WAKE_DISTANCE    (400.0f * K)
+#define DRIFT_SPEED      (30.0f * K)    // critter floats up
 #define WALK_FRAME_TIME  0.25f
 #define WINDUP_TIME      0.6f     // frog
-#define LEAP_SPEED       260.0f
-#define LEAP_GRAVITY     220.0f
+#define LEAP_SPEED       (260.0f * K)
+#define LEAP_GRAVITY     (220.0f * K)
 #define THROW_INTERVAL   1.6f     // imp
 #define WARNING_TIME     0.4f
 #define THROW_POSE_TIME  0.25f
-#define ROCK_SPEED       110.0f
-#define BIRD_SPEED       70.0f
+#define ROCK_SPEED       (110.0f * K)
+#define BIRD_SPEED       (70.0f * K)
 #define FLAP_TIME        0.2f
-#define SHIP_SPEED       130.0f
+#define SHIP_SPEED       (130.0f * K)
 #define FLAME_TIME       0.1f
 #define WEAVE_SPEED      2.0f     // alien
-#define WEAVE_WIDTH      40.0f
-#define BALLOON_SPEED    22.0f
-#define BALLOON_BOB      8.0f
+#define WEAVE_WIDTH      (40.0f * K)
+#define BALLOON_SPEED    (22.0f * K)
+#define BALLOON_BOB      (8.0f * K)
 #define JET_INTERVAL     2.4f
-#define JET_SPEED        40.0f
-#define ROCKET_SPEED     130.0f
+#define JET_SPEED        (40.0f * K)
+#define ROCKET_SPEED     (130.0f * K)
 #define ROCKET_TURN      1.6f
-#define LEDGE_W          48.0f
+#define LEDGE_W          (48.0f * ART)
 
 // the spawner
-#define GAP_MIN          55.0f
-#define GAP_MAX          110.0f
-#define FIRST_LEDGE      140.0f
-#define SPAWN_AHEAD      400.0f
-#define SPAWN_BELOW      550.0f
-#define REFILL_MARGIN    300.0f
-#define CLEAN_BEHIND     1200.0f
+#define GAP_MIN          (55.0f * K)
+#define GAP_MAX          (110.0f * K)
+#define FIRST_LEDGE      (140.0f * K)
+#define SPAWN_AHEAD      (400.0f * K)
+#define SPAWN_BELOW      (550.0f * K)
+#define REFILL_MARGIN    (300.0f * K)
+#define CLEAN_BEHIND     (1200.0f * K)
 #define SPREAD_TRIES     8
-#define SPREAD_RANGE     220.0f
-#define SPREAD_ROOM      75.0f
+#define SPREAD_RANGE     (220.0f * K)
+#define SPREAD_ROOM      (75.0f * K)
 #define ZONE_STRETCH     1.75f    // how much longer every zone lasts than its base length
+
+// The two scale factors from the Godot game's metrics.gd. K is how much bigger the world got (it was
+// 225 wide, now 320) and ART is how much bigger the art pixels are (old 16x16 art is shown at 2x).
+#define K    (320.0f / 225.0f)
+#define ART  2.0f
 
 #define PI_F  3.14159265f
 #define TAU_F 6.2831853f
@@ -112,15 +117,15 @@
 #define C_BLACK   0x000000FFu
 
 // How big each kind's hit box is (the art is drawn around it).
-static const float KIND_W[KIND_COUNT] = {12, 12, 11, 8, 13, 26, 10, 26, 28, 9};
-static const float KIND_H[KIND_COUNT] = {12, 12, 13, 8, 9, 16, 5, 20, 18, 9};
+static const float KIND_W[KIND_COUNT] = {12*ART, 12*ART, 11*ART, 8*ART, 13*ART, 26*ART, 10*ART, 26*ART, 28*ART, 9*ART};
+static const float KIND_H[KIND_COUNT] = {12*ART, 12*ART, 13*ART, 8*ART, 9*ART, 16*ART, 5*ART, 20*ART, 18*ART, 9*ART};
 
 // Art for each kind. The jet, alien and ship are drawn at twice their size.
 static const int   KIND_ART[KIND_COUNT]   = {ART_CRITTER, ART_FROG, ART_IMP, ART_ROCK, ART_BIRD,
                                               ART_JET, ART_ROCKET, ART_ALIEN, ART_SHIP, ART_BALLOON};
 static const float KIND_SCALE[KIND_COUNT] = {1, 1, 1, 1, 1, 2, 1, 2, 2, 1};
 // Art whose hurtful part is not in the middle of its canvas: how far to slide it.
-static const float KIND_ART_DY[KIND_COUNT] = {0, 0, 0, 0, 0, 0, 0, 4, 0, 3};
+static const float KIND_ART_DY[KIND_COUNT] = {0, 0, 0, 0, 0, 0, 0, 4*ART, 0, 3*ART};
 
 // His five poses are the five frames of swordsman.png.
 enum { POSE_IDLE, POSE_UP, POSE_DOWN, POSE_PARRY, POSE_HURT };
@@ -241,9 +246,9 @@ static bool needs_ledge(int kind) { return kind == KIND_CRITTER || kind == KIND_
 // One try at a left-right spot for this kind of enemy.
 static float candidate_x(Game *g, int kind)
 {
-	if (kind == KIND_IMP || kind == KIND_JET) return rnd01(g) < 0.5f ? 24.0f : WORLD_W - 24.0f;   // shooters sit at the sides
-	if (kind == KIND_ALIEN) return rnd_range(g, 50.0f, WORLD_W - 50.0f);                          // room to swing both ways
-	return rnd_range(g, 30.0f, WORLD_W - 30.0f);
+	if (kind == KIND_IMP || kind == KIND_JET) return rnd01(g) < 0.5f ? 24.0f * K : WORLD_W - 24.0f * K;   // shooters sit at the sides
+	if (kind == KIND_ALIEN) return rnd_range(g, 50.0f * K, WORLD_W - 50.0f * K);                          // room to swing both ways
+	return rnd_range(g, 30.0f * K, WORLD_W - 30.0f * K);
 }
 
 // How far this spot is from its nearest neighbor. Bigger means more room.
@@ -611,7 +616,7 @@ static void enemy_move(Game *g, Enemy *e, float dt)
 			e->x = wrap_x(e->x + e->vx * dt);
 			e->y += e->vy * dt;
 			e->timer -= dt;
-			if (e->timer <= 0.0f || e->y > g->py + 450.0f) e->active = false;
+			if (e->timer <= 0.0f || e->y > g->py + 450.0f * K) e->active = false;
 		}
 		break;
 	case KIND_IMP:
@@ -740,8 +745,8 @@ static void update_resolved(Game *g, Enemy *e, float dt)
 	e->resolve_t -= dt;
 	if (e->resolve_t > 0.0f) return;
 	uint32_t colors[3] = {e->resolve_color, C_WHITE, C_ICE};
-	if (e->resolve_perfect) spawn_burst(g, e->x, e->y, colors, 3, 10, 110.0f);
-	else         spawn_burst(g, e->x, e->y, colors, 2, 6, 70.0f);
+	if (e->resolve_perfect) spawn_burst(g, e->x, e->y, colors, 3, 10, 110.0f * K);
+	else         spawn_burst(g, e->x, e->y, colors, 2, 6, 70.0f * K);
 	e->active = false;
 }
 
@@ -779,7 +784,7 @@ static void begin_run(Game *g, uint32_t seed)
 	g->zone_h = ZONE_H;
 	g->zone_center = ZONE_TOP + ZONE_H / 2.0f;
 	g->px = WORLD_W / 2.0f;
-	g->ground_y = 270.0f;          // his height standing on the ground
+	g->ground_y = 380.0f;          // his height standing on the ground
 	g->py = g->ground_y;
 	g->start_y = g->py;
 	g->grounded = true;
@@ -1080,17 +1085,17 @@ static void draw_swordsman(const Game *g, const Renderer *r, float cx, float cy,
                            uint32_t tint_color, float tint_amount)
 {
 	if (pose == POSE_PARRY) {
-		r->sprite(r->ud, ART_SMEAR, 0, cx, cy + g->zone_center * VIEW_SCALE, VIEW_SCALE, 0.0f, 0, C_WHITE, 0.0f);
+		r->sprite(r->ud, ART_SMEAR, 0, cx, cy + g->zone_center * VIEW_SCALE, VIEW_SCALE * ART, 0.0f, 0, C_WHITE, 0.0f);
 	}
-	r->sprite(r->ud, ART_SWORDSMAN, pose, cx, cy, VIEW_SCALE, 0.0f, 0, tint_color, tint_amount);
+	r->sprite(r->ud, ART_SWORDSMAN, pose, cx, cy, VIEW_SCALE * ART, 0.0f, 0, tint_color, tint_amount);
 	if (pose != POSE_PARRY) {
 		// The sword's grip is at x 5, and y 2 from the top (or 18 when it is flipped upside down).
 		bool flipped = SWORD_FLIP[pose];
 		float gripx = 5.0f, gripy = flipped ? 18.0f : 2.0f;
 		float topleft_x = SWORD_HAND_X[pose] - gripx, topleft_y = SWORD_HAND_Y[pose] - gripy;
 		// from the top left of his square to the sword's middle, then to his middle
-		float mx = topleft_x + 5.0f - 8.0f, my = topleft_y + 10.0f - 8.0f;
-		r->sprite(r->ud, ART_SWORD, 0, cx + mx * VIEW_SCALE, cy + my * VIEW_SCALE, VIEW_SCALE, 0.0f,
+		float mx = topleft_x + 5.0f - 8.0f, my = topleft_y + 10.0f - 8.0f;   // in art pixels
+		r->sprite(r->ud, ART_SWORD, 0, cx + mx * ART * VIEW_SCALE, cy + my * ART * VIEW_SCALE, VIEW_SCALE * ART, 0.0f,
 		          flipped ? 2 : 0, tint_color, tint_amount);
 	}
 }
@@ -1101,11 +1106,11 @@ static void draw_enemy(const Game *g, const Renderer *r, const Enemy *e)
 	if (cy < -60.0f || cy > TALL_H + 60.0f) return;
 	if (e->spot && needs_ledge(e->kind)) {
 		float lx = to_x(e->x), ly = to_y(g, e->spot_y);
-		orect(r, lx, ly + 3.0f, LEDGE_W * VIEW_SCALE, 6.0f, C_NAVY);
+		orect(r, lx, ly + 3.0f * ART, LEDGE_W * VIEW_SCALE, 6.0f * ART, C_NAVY);
 	}
 	float tint = e->resolved ? 1.0f : e->tint;
 	r->sprite(r->ud, KIND_ART[e->kind], e->frame, cx, cy + KIND_ART_DY[e->kind] * VIEW_SCALE,
-	          VIEW_SCALE * KIND_SCALE[e->kind], e->angle, e->flip ? 1 : 0, C_WHITE, tint);
+	          VIEW_SCALE * ART * KIND_SCALE[e->kind], e->angle, e->flip ? 1 : 0, C_WHITE, tint);
 }
 
 static void draw_button(const Renderer *r, Rect b, const char *label, bool picked, bool grey)
@@ -1121,7 +1126,7 @@ static void draw_backdrop(const Renderer *r, bool with_swordsman, const Game *g)
 	r->rect(r->ud, -60.0f, 0.0f, SCREEN_W + 120.0f, (float)TALL_H, C_ICE);
 	float ground = SCREEN_H - 24.0f;
 	r->rect(r->ud, -60.0f, ground, SCREEN_W + 120.0f, 24.0f, C_DEEP);
-	if (with_swordsman) draw_swordsman(g, r, SCREEN_W / 2.0f, ground - 8.0f * VIEW_SCALE, POSE_IDLE, C_WHITE, 0.0f);
+	if (with_swordsman) draw_swordsman(g, r, SCREEN_W / 2.0f, ground - PLAYER_HALF * VIEW_SCALE, POSE_IDLE, C_WHITE, 0.0f);
 	r->rect(r->ud, -60.0f, 0.0f, 60.0f, (float)TALL_H, C_BLACK);
 	r->rect(r->ud, (float)SCREEN_W, 0.0f, 60.0f, (float)TALL_H, C_BLACK);
 }
@@ -1202,7 +1207,7 @@ static void draw_play(const Game *g, const Renderer *r)
 	for (int i = 0; i < MAX_BITS; i++) {
 		const Bit *b = &g->bits[i];
 		if (!b->on) continue;
-		float s = (b->life > 0.35f * 0.4f ? 3.0f : 1.0f) * VIEW_SCALE;
+		float s = (b->life > 0.35f * 0.4f ? 3.0f : 1.0f) * ART * VIEW_SCALE;
 		r->rect(r->ud, to_x(b->x) - s / 2.0f, to_y(g, b->y) - s / 2.0f, s, s, b->color);
 	}
 
