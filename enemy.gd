@@ -15,7 +15,7 @@ const SIZES := {
 	Kind.ROCKET: Vector2(10, 5),
 	Kind.ALIEN: Vector2(14, 14),
 	Kind.SHIP: Vector2(22, 12),
-	Kind.BALLOON: Vector2(14, 18),
+	Kind.BALLOON: Vector2(9, 9),
 }
 const COLORS := {
 	Kind.CRITTER: Palette.TEAL,
@@ -38,6 +38,7 @@ const TEXTURES := {
 	Kind.CRITTER: preload("res://art/critter.png"),
 	Kind.BIRD: preload("res://art/bird.png"),
 	Kind.IMP: preload("res://art/imp.png"),
+	Kind.BALLOON: preload("res://art/balloon.png"),
 }
 # Art that holds several frames: how many columns and rows the sheet has. Frames are numbered
 # left to right, then top to bottom (0 is the top left).
@@ -46,6 +47,12 @@ const FRAMES := {
 	Kind.CRITTER: Vector2i(3, 1),  # idle, then two walking frames that take turns
 	Kind.BIRD: Vector2i(2, 1),     # wings up, wings down
 	Kind.IMP: Vector2i(2, 2),      # idle, wind up (rock in hand), throw
+	Kind.BALLOON: Vector2i(2, 2),  # slight left, further left, full right, slight right
+}
+# Art whose hit area is not in the middle of its canvas: how far to slide the art so the
+# part that can hurt him sits on the hitbox. The balloon's body is above its canvas middle.
+const ART_OFFSETS := {
+	Kind.BALLOON: Vector2(0, 3),
 }
 
 @export var kind := Kind.CRITTER
@@ -101,6 +108,7 @@ func _ready() -> void:
 		var grid: Vector2i = FRAMES.get(kind, Vector2i(1, 1))
 		sprite.hframes = grid.x
 		sprite.vframes = grid.y
+		sprite.position = ART_OFFSETS.get(kind, Vector2.ZERO)
 		add_child(sprite)
 		rect.visible = false   # the square only comes back for the hit flash
 	if kind == Kind.BIRD:
@@ -269,6 +277,17 @@ func _balloon(delta: float, player) -> void:
 	weave_t += delta * 1.5
 	global_position.x = wrapf(global_position.x + dir * balloon_speed * delta, 0.0, player.world_width)
 	global_position.y = home_y + sin(weave_t) * balloon_bob
+	# Lean with the sway. The sheet's frames: 0 slight left, 1 further left, 2 full right,
+	# 3 slight right. Going through one sway they play 3, 2, 3, 0, 1, 0 and around again.
+	var lean := cos(weave_t)
+	if lean > 0.66:
+		sprite.frame = 2
+	elif lean > 0.0:
+		sprite.frame = 3
+	elif lean > -0.66:
+		sprite.frame = 0
+	else:
+		sprite.frame = 1
 
 
 # Direction toward where he will be when something of this speed arrives.
