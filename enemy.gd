@@ -74,6 +74,7 @@ const ART_OFFSETS := {
 @export var balloon_speed := 22.0     # balloon: how fast it drifts sideways
 @export var balloon_bob := 8.0        # balloon: how far it bobs up and down
 @export var jet_interval := 2.4      # jet: seconds between rockets
+@export var jet_speed := 40.0        # jet: how fast it cruises across while it shoots
 @export var rocket_speed := 130.0    # jet's rocket: how fast it flies
 @export var rocket_turn := 1.6       # jet's rocket: how fast it can turn toward him (radians per second)
 
@@ -204,9 +205,18 @@ func _frog(delta: float, alert: bool, player) -> void:
 
 # Imp and jet: while he is falling nearby, shoot something at him now and then.
 func _shooter(delta: float, alert: bool, player, interval: float, shot_kind: int, shot_speed: float) -> void:
+	if kind == Kind.JET:
+		# A jet cruises across the sky (around the screen edge like birds) while it shoots.
+		if not awake and alert:
+			awake = true
+		if awake:
+			global_position.x = wrapf(global_position.x + dir * jet_speed * delta, 0.0, player.world_width)
 	if sprite != null:
-		# The imp and jet art face right, so flip them when he is on their left.
-		sprite.flip_h = player.global_position.x < global_position.x
+		# The art faces right. The imp turns to face him, but a jet faces the way it flies.
+		if kind == Kind.JET:
+			sprite.flip_h = dir < 0.0
+		else:
+			sprite.flip_h = player.global_position.x < global_position.x
 		throw_pose_left -= delta
 	if not alert:
 		rect.color = base_color
