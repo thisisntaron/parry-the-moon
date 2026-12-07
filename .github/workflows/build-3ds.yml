@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - '3ds/**'
+      - 'art/**'
       - '.github/workflows/build-3ds.yml'
   workflow_dispatch:
 
@@ -21,7 +22,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Make sure the graphics libraries are installed
-        run: dkp-pacman -Sy --noconfirm --needed 3ds-citro2d 3ds-citro3d || true
+        run: dkp-pacman -Sy --noconfirm --needed 3ds-citro2d 3ds-citro3d tex3ds || true
 
       - name: Build
         id: build

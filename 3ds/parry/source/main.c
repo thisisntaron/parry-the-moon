@@ -1,6 +1,7 @@
 // Parry the Moon, 3DS version.
-// This file only talks to the 3DS: it reads the buttons, touchscreen and tilt, hands them to the
-// game, and draws the rectangles and text the game asks for. The game itself is in game.c.
+// This file only talks to the 3DS: it reads the buttons and touchscreen, hands them to the game,
+// draws the rectangles, art and text the game asks for, and reads and writes the save file.
+// The game itself is in game.c.
 
 #include <3ds.h>
 #include <citro2d.h>
@@ -9,11 +10,15 @@
 
 #include "game.h"
 
-// If leaning the 3DS to the right steers him left, change this to -1.0f.
-#define TILT_SIGN (-1.0f)
+#define SAVE_PATH "sdmc:/3ds/parry_save.txt"
 
 static C2D_TextBuf text_buf;
+static C2D_SpriteSheet sheet;
 static float off_x = 0.0f, off_y = 0.0f;   // moves the tall play area onto whichever screen is being drawn
+
+// How many frames each art sheet holds across and down. Same order as the Art list in game.h.
+static const int ART_COLS[ART_COUNT] = {5, 1, 1, 3, 3, 2, 2, 2, 1, 1, 2, 1, 1};
+static const int ART_ROWS[ART_COUNT] = {1, 1, 1, 1, 1, 1, 2, 2, 1, 1, 1, 1, 1};
 
 static u32 to_color(uint32_t rgba)
 {
@@ -47,23 +52,99 @@ static void plat_text(void *ud, float x, float y, float scale, uint32_t rgba, in
 	C2D_DrawText(&t, C2D_WithColor, x0 + off_x, y + off_y, 0.5f, scale, scale, to_color(rgba));
 }
 
+// Draws one frame of an art sheet. Flipping is done by swapping the picture's edges, and the
+// frame is cut out of the sheet by working out its share of the whole picture.
+static void plat_sprite(void *ud, int art, int frame, float cx, float cy, float scale, float angle,
+                        int flip, uint32_t tint_rgba, float tint_amount)
+{
+	(void)ud;
+	int cols = ART_COLS[art], rows = ART_ROWS[art];
+	if (sheet == NULL) {
+		// no art loaded: a pink square stands in, so the game is still playable
+		float s = 16.0f * scale;
+		C2D_DrawRectSolid(cx - s / 2.0f + off_x, cy - s / 2.0f + off_y, 0.0f, s, s, C2D_Color32(229, 88, 123, 255));
+		return;
+	}
+	C2D_Image img = C2D_SpriteSheetGetImage(sheet, (size_t)art);
+	const Tex3DS_SubTexture *whole = img.subtex;
+	int col = frame % cols, row = frame / cols;
+	float u0 = whole->left + (whole->right - whole->left) * (float)col / (float)cols;
+	float u1 = whole->left + (whole->right - whole->left) * (float)(col + 1) / (float)cols;
+	float v0 = whole->top + (whole->bottom - whole->top) * (float)row / (float)rows;
+	float v1 = whole->top + (whole->bottom - whole->top) * (float)(row + 1) / (float)rows;
+	if (flip & 1) { float t = u0; u0 = u1; u1 = t; }
+	if (flip & 2) { float t = v0; v0 = v1; v1 = t; }
+	float fw = (float)whole->width / (float)cols, fh = (float)whole->height / (float)rows;
+
+	Tex3DS_SubTexture sub;
+	sub.width = (u16)fw;
+	sub.height = (u16)fh;
+	sub.left = u0;
+	sub.right = u1;
+	sub.top = v0;
+	sub.bottom = v1;
+	C2D_Image frame_img = { img.tex, &sub };
+
+	float w = fw * scale, h = fh * scale;
+	C2D_DrawParams params = { { cx - w / 2.0f + off_x, cy - h / 2.0f + off_y, w, h }, { w / 2.0f, h / 2.0f }, 0.0f, angle };
+	if (tint_amount > 0.001f) {
+		C2D_ImageTint tint;
+		C2D_PlainImageTint(&tint, to_color(tint_rgba), tint_amount);
+		C2D_DrawImage(frame_img, &params, &tint);
+	} else {
+		C2D_DrawImage(frame_img, &params, NULL);
+	}
+}
+
+static void load_save(Game *g)
+{
+	FILE *f = fopen(SAVE_PATH, "r");
+	if (f == NULL) return;
+	char line[128] = {0};
+	if (fgets(line, sizeof(line), f) != NULL) game_load_save(g, line);
+	fclose(f);
+}
+
+static void write_save(const Game *g)
+{
+	char text[128];
+	game_save_text(g, text, sizeof(text));
+	FILE *f = fopen(SAVE_PATH, "w");
+	if (f == NULL) return;
+	fputs(text, f);
+	fclose(f);
+}
+
 int main(void)
 {
 	gfxInitDefault();
 	C3D_Init(C3D_DEFAULT_CMDBUF_SIZE);
 	C2D_Init(C2D_DEFAULT_MAX_OBJECTS);
 	C2D_Prepare();
+	romfsInit();
 
 	C3D_RenderTarget *top = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
 	C3D_RenderTarget *bottom = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
 	text_buf = C2D_TextBufNew(8192);
 
-	HIDUSER_EnableAccelerometer();
+	// The art, made by tex3ds from the png files in the art folder.
+	sheet = C2D_SpriteSheetLoad("romfs:/gfx/sprites.t3x");
+	if (sheet != NULL && C2D_SpriteSheetCount(sheet) >= ART_COUNT) {
+		// pixel art wants hard edges, not smoothing
+		for (int i = 0; i < ART_COUNT; i++) {
+			C2D_Image img = C2D_SpriteSheetGetImage(sheet, (size_t)i);
+			C3D_TexSetFilter(img.tex, GPU_NEAREST, GPU_NEAREST);
+		}
+	} else if (sheet != NULL) {
+		C2D_SpriteSheetFree(sheet);
+		sheet = NULL;
+	}
 
 	static Game game;
 	game_init(&game, (uint32_t)osGetTime());
+	load_save(&game);
 
-	Renderer renderer = { plat_rect, plat_text, NULL };
+	Renderer renderer = { plat_rect, plat_text, plat_sprite, NULL };
 	const u32 tap_keys = KEY_A | KEY_B | KEY_X | KEY_Y | KEY_L | KEY_R | KEY_TOUCH;
 	u32 black = C2D_Color32(0, 0, 0, 255);
 
@@ -75,22 +156,32 @@ int main(void)
 		if (down & KEY_START)
 			break;
 
-		accelVector accel;
-		hidAccelRead(&accel);
 		circlePosition pad;
 		hidCircleRead(&pad);
+		touchPosition touch;
+		hidTouchRead(&touch);
 
 		GameInput in;
 		memset(&in, 0, sizeof(in));
-		in.has_tilt = true;
-		in.tilt_x = (float)accel.x * TILT_SIGN;
 		if (held & KEY_DLEFT) in.keys_x -= 1.0f;
 		if (held & KEY_DRIGHT) in.keys_x += 1.0f;
 		if (in.keys_x == 0.0f && (pad.dx > 25 || pad.dx < -25)) in.keys_x = (float)pad.dx / 150.0f;
 		in.tap_pressed = (down & tap_keys) != 0;
 		in.tap_held = (held & tap_keys) != 0;
+		in.nav_up = (down & KEY_DUP) != 0;
+		in.nav_down = (down & KEY_DDOWN) != 0;
+		in.confirm = (down & KEY_A) != 0;
+		in.back = (down & KEY_B) != 0;
+		in.select = (down & KEY_SELECT) != 0;
+		in.touch_pressed = (down & KEY_TOUCH) != 0;
+		in.touch_x = (float)touch.px;
+		in.touch_y = (float)touch.py + (float)BOTTOM_Y;   // the touchscreen is the bottom of the tall play area
 
 		game_update(&game, &in, 1.0f / 60.0f);
+		if (game.save_dirty) {
+			write_save(&game);
+			game.save_dirty = false;
+		}
 
 		C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 		C2D_TextBufClear(text_buf);
@@ -112,8 +203,9 @@ int main(void)
 		C3D_FrameEnd(0);
 	}
 
-	HIDUSER_DisableAccelerometer();
+	if (sheet != NULL) C2D_SpriteSheetFree(sheet);
 	C2D_TextBufDelete(text_buf);
+	romfsExit();
 	C2D_Fini();
 	C3D_Fini();
 	gfxExit();

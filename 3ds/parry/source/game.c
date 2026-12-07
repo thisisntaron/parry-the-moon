@@ -12,12 +12,14 @@
 #define MAX_FALL_SPEED   420.0f
 #define PLUMMET_SPEED    1000.0f  // once disarmed
 #define PLUMMET_GRAVITY  1200.0f
+#define DISARMED_END     1.2f     // disarmed and falling this long ends the run
 #define PARRY_WINDOW     0.15f
 #define PERFECT_WINDOW   0.06f
 #define COOLDOWN_TIME    0.25f
 #define PERFECT_BOOST    500.0f
 #define NORMAL_BOOST     300.0f
 #define STEER_SPEED      260.0f
+#define GODMODE_CLIMB    250.0f   // cheat: how fast he rises with godmode on
 #define MAX_HEARTS       3
 #define BLINK_TIME       0.5f
 #define FLASH_TIME       0.15f
@@ -32,13 +34,12 @@
 #define FALL_LOOK        75.0f
 #define LOOK_SPEED       5.0f
 #define PLAYER_HALF      8.0f     // the swordsman is 16 x 16
-#define ZONE_W           40.0f    // the parry zone under his feet
-#define ZONE_H           40.0f
-#define ZONE_CENTER      12.0f
 
-// tilt: the 3DS reading that counts as a full lean, and how much near level counts as level
-#define TILT_FULL        200.0f
-#define TILT_DEAD        5.0f
+// The basic sword: its smear art is 28 x 27 and that is the parry zone. The zone's top edge is
+// 5 below his middle (his hands). A longer sword later just changes these numbers.
+#define ZONE_W           28.0f
+#define ZONE_H           27.0f
+#define ZONE_TOP         5.0f
 
 // the launch meter
 #define SWEEP_TIME       0.9f
@@ -49,12 +50,35 @@
 #define METER_GRACE      0.3f
 #define METER_SHOW_TIME  0.8f
 
+// the shop
+#define GREEN_STEP       0.015f
+#define NEEDLE_STEP      0.12f
+#define LAUNCH_STEP      60.0f
+
 // enemies
 #define WAKE_DISTANCE    400.0f
 #define DRIFT_SPEED      30.0f    // critter floats up
+#define WALK_FRAME_TIME  0.25f
+#define WINDUP_TIME      0.6f     // frog
+#define LEAP_SPEED       260.0f
+#define LEAP_GRAVITY     220.0f
+#define THROW_INTERVAL   1.6f     // imp
+#define WARNING_TIME     0.4f
+#define THROW_POSE_TIME  0.25f
+#define ROCK_SPEED       110.0f
 #define BIRD_SPEED       70.0f
+#define FLAP_TIME        0.2f
+#define SHIP_SPEED       130.0f
+#define FLAME_TIME       0.1f
+#define WEAVE_SPEED      2.0f     // alien
+#define WEAVE_WIDTH      40.0f
 #define BALLOON_SPEED    22.0f
 #define BALLOON_BOB      8.0f
+#define JET_INTERVAL     2.4f
+#define JET_SPEED        40.0f
+#define ROCKET_SPEED     130.0f
+#define ROCKET_TURN      1.6f
+#define LEDGE_W          48.0f
 
 // the spawner
 #define GAP_MIN          55.0f
@@ -67,7 +91,10 @@
 #define SPREAD_TRIES     8
 #define SPREAD_RANGE     220.0f
 #define SPREAD_ROOM      75.0f
-#define LEDGE_W          48.0f
+#define ZONE_STRETCH     1.75f    // how much longer every zone lasts than its base length
+
+#define PI_F  3.14159265f
+#define TAU_F 6.2831853f
 
 // ---------- the 12 colors ----------
 
@@ -84,9 +111,22 @@
 #define C_NAVY    0x005465FFu
 #define C_BLACK   0x000000FFu
 
-static const float    KIND_W[KIND_COUNT]     = {18.0f, 16.0f, 14.0f};
-static const float    KIND_H[KIND_COUNT]     = {12.0f, 10.0f, 18.0f};
-static const uint32_t KIND_COLOR[KIND_COUNT] = {C_TEAL, C_PINK, C_ROSE};
+// How big each kind's hit box is (the art is drawn around it).
+static const float KIND_W[KIND_COUNT] = {12, 12, 11, 8, 13, 26, 10, 26, 28, 9};
+static const float KIND_H[KIND_COUNT] = {12, 12, 13, 8, 9, 16, 5, 20, 18, 9};
+
+// Art for each kind. The jet, alien and ship are drawn at twice their size.
+static const int   KIND_ART[KIND_COUNT]   = {ART_CRITTER, ART_FROG, ART_IMP, ART_ROCK, ART_BIRD,
+                                              ART_JET, ART_ROCKET, ART_ALIEN, ART_SHIP, ART_BALLOON};
+static const float KIND_SCALE[KIND_COUNT] = {1, 1, 1, 1, 1, 2, 1, 2, 2, 1};
+// Art whose hurtful part is not in the middle of its canvas: how far to slide it.
+static const float KIND_ART_DY[KIND_COUNT] = {0, 0, 0, 0, 0, 0, 0, 4, 0, 3};
+
+// His five poses are the five frames of swordsman.png.
+enum { POSE_IDLE, POSE_UP, POSE_DOWN, POSE_PARRY, POSE_HURT };
+static const float SWORD_HAND_X[5] = {13, 13, 13, 0, 14};
+static const float SWORD_HAND_Y[5] = {11, 13, 9, 0, 7};
+static const bool  SWORD_FLIP[5]   = {true, false, true, false, true};
 
 // ---------- small helpers ----------
 
@@ -127,8 +167,10 @@ static float pingpong1(float t)
 
 // ---------- zones: which enemies live at which altitude ----------
 
+// The four numbers of a zone: starts appearing, fully present, starts leaving, gone.
 static float zone_weight(const float r[4], float alt)
 {
+	alt /= ZONE_STRETCH;
 	if (alt < r[0] || alt >= r[3]) return 0.0f;
 	if (alt < r[1]) return (alt - r[0]) / (r[1] - r[0]);
 	if (alt <= r[2]) return 1.0f;
@@ -140,10 +182,10 @@ static float altitude_m(const Game *g, float y)
 	return maxf2((g->ground_y - y) / PIXELS_PER_METER, 0.0f);
 }
 
-// Sky color bands, by meters of altitude.
+// Sky color bands, by meters of altitude. Space stops at NAVY so black outlines still show.
 static uint32_t sky_color(float alt)
 {
-	if (alt >= 520.0f) return C_BLACK;
+	alt /= ZONE_STRETCH;
 	if (alt >= 420.0f) return C_NAVY;
 	if (alt >= 320.0f) return C_DEEP;
 	if (alt >= 200.0f) return C_TEAL;
@@ -151,28 +193,58 @@ static uint32_t sky_color(float alt)
 	return C_ICE;
 }
 
-// Only three kinds exist so far, so the zones borrow from them:
-// the ground zone is critters, then birds, then a mix of birds and balloons that goes on up.
+// Picks a zone by how present each is, then a kind by that zone's mix.
+static int pick_from(Game *g, const int *kinds, const float *shares, int n)
+{
+	float pick = rnd01(g);
+	int last = kinds[n - 1];
+	for (int i = 0; i < n; i++) {
+		last = kinds[i];
+		pick -= shares[i];
+		if (pick <= 0.0f) return kinds[i];
+	}
+	return last;
+}
+
 static int pick_kind(Game *g, float alt)
 {
 	static const float ground[4] = {0.0f, 0.0f, 60.0f, 200.0f};
 	static const float bird[4]   = {20.0f, 80.0f, 200.0f, 350.0f};
 	static const float jet[4]    = {150.0f, 250.0f, 400.0f, 550.0f};
 	static const float space[4]  = {450.0f, 600.0f, 100000.0f, 100001.0f};
+	static const int   gk[3] = {KIND_CRITTER, KIND_FROG, KIND_IMP};
+	static const float gs[3] = {0.5f, 0.3f, 0.2f};
+	static const int   bk[1] = {KIND_BIRD};
+	static const float bs[1] = {1.0f};
+	static const int   jk[3] = {KIND_JET, KIND_BIRD, KIND_BALLOON};
+	static const float js[3] = {0.4f, 0.3f, 0.3f};
+	static const int   sk[2] = {KIND_ALIEN, KIND_SHIP};
+	static const float ss[2] = {0.6f, 0.4f};
+
 	float wg = zone_weight(ground, alt), wb = zone_weight(bird, alt);
 	float wj = zone_weight(jet, alt), ws = zone_weight(space, alt);
 	float total = wg + wb + wj + ws;
 	if (total <= 0.0f) return KIND_CRITTER;
 	float roll = rnd01(g) * total;
-	if (roll < wg) return KIND_CRITTER;
+	if (wg > 0.0f && roll < wg) return pick_from(g, gk, gs, 3);
 	roll -= wg;
-	if (roll < wb) return KIND_BIRD;
+	if (wb > 0.0f && roll < wb) return pick_from(g, bk, bs, 1);
 	roll -= wb;
-	if (roll < wj) return rnd01(g) < 0.5f ? KIND_BIRD : KIND_BALLOON;
-	return rnd01(g) < 0.5f ? KIND_BALLOON : KIND_BIRD;
+	if (wj > 0.0f && roll < wj) return pick_from(g, jk, js, 3);
+	return pick_from(g, sk, ss, 2);
 }
 
 // ---------- the spawner ----------
+
+static bool needs_ledge(int kind) { return kind == KIND_CRITTER || kind == KIND_FROG || kind == KIND_IMP; }
+
+// One try at a left-right spot for this kind of enemy.
+static float candidate_x(Game *g, int kind)
+{
+	if (kind == KIND_IMP || kind == KIND_JET) return rnd01(g) < 0.5f ? 24.0f : WORLD_W - 24.0f;   // shooters sit at the sides
+	if (kind == KIND_ALIEN) return rnd_range(g, 50.0f, WORLD_W - 50.0f);                          // room to swing both ways
+	return rnd_range(g, 30.0f, WORLD_W - 30.0f);
+}
 
 // How far this spot is from its nearest neighbor. Bigger means more room.
 static float room_at(const Game *g, float x, float y)
@@ -180,7 +252,7 @@ static float room_at(const Game *g, float x, float y)
 	float nearest = 1000000.0f;
 	for (int i = 0; i < MAX_ENEMIES; i++) {
 		const Enemy *e = &g->enemies[i];
-		if (!e->active) continue;
+		if (!e->active || !e->spot) continue;
 		float dy = e->spot_y - y;
 		if (fabsf(dy) > SPREAD_RANGE) continue;
 		float dx = wrap_dx(e->x, x);
@@ -190,34 +262,44 @@ static float room_at(const Game *g, float x, float y)
 	return nearest;
 }
 
+static Enemy *free_slot(Game *g)
+{
+	for (int i = 0; i < MAX_ENEMIES; i++) {
+		if (!g->enemies[i].active) return &g->enemies[i];
+	}
+	return NULL;
+}
+
 // Makes one enemy at height y. It tries a few places and keeps the one with the most room.
 static void make_spot(Game *g, float y)
 {
-	Enemy *slot = NULL;
-	for (int i = 0; i < MAX_ENEMIES; i++) {
-		if (!g->enemies[i].active) { slot = &g->enemies[i]; break; }
-	}
+	Enemy *slot = free_slot(g);
 	if (slot == NULL) return;
 
 	int kind = pick_kind(g, altitude_m(g, y));
-	float x = rnd_range(g, 30.0f, WORLD_W - 30.0f);
+	float x = candidate_x(g, kind);
 	float best = room_at(g, x, y);
 	for (int attempt = 0; attempt < SPREAD_TRIES - 1; attempt++) {
 		if (best >= SPREAD_ROOM) break;
-		float cx = rnd_range(g, 30.0f, WORLD_W - 30.0f);
+		float cx = candidate_x(g, kind);
 		float room = room_at(g, cx, y);
 		if (room > best) { best = room; x = cx; }
 	}
 
 	memset(slot, 0, sizeof(*slot));
 	slot->active = true;
+	slot->spot = true;
 	slot->kind = kind;
 	slot->x = x;
 	slot->spot_y = y;
 	slot->y = y - KIND_H[kind] / 2.0f;
 	slot->home_y = slot->y;
 	slot->dir = x < WORLD_W / 2.0f ? 1.0f : -1.0f;
-	slot->weave_t = rnd01(g) * 6.2831853f;
+	slot->weave_t = rnd01(g) * TAU_F;
+	// so a flock does not move in step, and the first shot comes sooner
+	if (kind == KIND_BIRD) slot->timer = rnd01(g) * FLAP_TIME * 2.0f;
+	if (kind == KIND_IMP) slot->timer = THROW_INTERVAL * 0.5f;
+	if (kind == KIND_JET) slot->timer = JET_INTERVAL * 0.5f;
 }
 
 // While he falls, fill any too-big gap between enemies in the band below him, out of sight.
@@ -232,10 +314,9 @@ static void refill_below(Game *g)
 	ys[n++] = top - GAP_MIN;
 	ys[n++] = bottom + GAP_MAX;
 	for (int i = 0; i < MAX_ENEMIES; i++) {
-		if (g->enemies[i].active) ys[n++] = g->enemies[i].spot_y;
+		if (g->enemies[i].active && g->enemies[i].spot) ys[n++] = g->enemies[i].spot_y;
 	}
-	// a plain sort: n is small
-	for (int i = 1; i < n; i++) {
+	for (int i = 1; i < n; i++) {   // a plain sort: n is small
 		float v = ys[i];
 		int j = i - 1;
 		while (j >= 0 && ys[j] > v) { ys[j + 1] = ys[j]; j--; }
@@ -249,47 +330,55 @@ static void refill_below(Game *g)
 	}
 }
 
+static bool is_falling(const Game *g) { return g->run == RUN_FLYING && g->vy >= 0.0f && !g->godmode; }
+
 static void update_spawner(Game *g)
 {
 	while (g->next_y > g->py - SPAWN_AHEAD) {
 		make_spot(g, g->next_y);
 		g->next_y -= rnd_range(g, GAP_MIN, GAP_MAX);
 	}
-	bool falling = g->run == RUN_FLYING && g->vy >= 0.0f;
-	if (falling && g->hearts > 0) refill_below(g);
+	if (is_falling(g) && g->hearts > 0) refill_below(g);
 
 	for (int i = 0; i < MAX_ENEMIES; i++) {
 		Enemy *e = &g->enemies[i];
-		if (e->active && e->spot_y > g->py + CLEAN_BEHIND) e->active = false;
+		if (e->active && e->y > g->py + CLEAN_BEHIND) e->active = false;
 	}
 }
 
-// ---------- popups ----------
+// ---------- the burst of bits when an enemy is gone ----------
 
-static void add_popup(Game *g, float x, float y, const char *text, uint32_t color)
+static void spawn_burst(Game *g, float x, float y, const uint32_t *colors, int ncolors, int count, float speed)
 {
-	for (int i = 0; i < MAX_POPUPS; i++) {
-		if (!g->popups[i].on) {
-			Popup *p = &g->popups[i];
-			p->on = true;
-			p->x = x;
-			p->y = y;
-			p->t = 0.7f;
-			p->color = color;
-			snprintf(p->text, sizeof(p->text), "%s", text);
-			return;
-		}
+	int made = 0;
+	for (int i = 0; i < MAX_BITS && made < count; i++) {
+		Bit *b = &g->bits[i];
+		if (b->on) continue;
+		float angle = TAU_F * ((float)made + rnd01(g) * 0.6f) / (float)count;
+		float fast = speed * rnd_range(g, 0.5f, 1.0f);
+		b->on = true;
+		b->x = x;
+		b->y = y;
+		b->vx = cosf(angle) * fast;
+		b->vy = sinf(angle) * fast;
+		b->life = 0.35f * rnd_range(g, 0.7f, 1.0f);
+		b->color = colors[(int)(rnd01(g) * (float)ncolors) % ncolors];
+		made++;
 	}
 }
 
-static void update_popups(Game *g, float dt)
+static void update_bits(Game *g, float dt)
 {
-	for (int i = 0; i < MAX_POPUPS; i++) {
-		Popup *p = &g->popups[i];
-		if (!p->on) continue;
-		p->t -= dt;
-		p->y -= 20.0f * dt;
-		if (p->t <= 0.0f) p->on = false;
+	float slow = powf(0.92f, dt * 60.0f);   // they slow down as they go
+	for (int i = 0; i < MAX_BITS; i++) {
+		Bit *b = &g->bits[i];
+		if (!b->on) continue;
+		b->life -= dt;
+		b->x += b->vx * dt;
+		b->y += b->vy * dt;
+		b->vx *= slow;
+		b->vy *= slow;
+		if (b->life <= 0.0f) b->on = false;
 	}
 }
 
@@ -301,8 +390,6 @@ int game_run_coins(const Game *g)
 {
 	return (int)((g->parry_coins + g->max_rise / PIXELS_PER_METER * COINS_PER_METER) * COIN_RATE);
 }
-
-static bool is_falling(const Game *g) { return g->run == RUN_FLYING && g->vy >= 0.0f; }
 
 static void hurt(Game *g, float pop)
 {
@@ -319,7 +406,7 @@ static void boost(Game *g, float strength)
 
 static bool parry_is_perfect(const Game *g)
 {
-	return g->pstate == PS_PARRY && (PARRY_WINDOW - g->ptimer) <= PERFECT_WINDOW;
+	return g->pstate == PS_PARRY && (g->parry_window - g->ptimer) <= PERFECT_WINDOW;
 }
 
 static void set_pstate(Game *g, ParryState s, float duration)
@@ -331,7 +418,7 @@ static void set_pstate(Game *g, ParryState s, float duration)
 static void launch(Game *g, float power)
 {
 	g->launch_power = power;
-	g->vy = -LAUNCH_SPEED * power;
+	g->vy = -g->launch_speed * power;
 	g->just_launched = true;
 	g->run = RUN_FLYING;
 	g->left_ground = false;
@@ -346,17 +433,30 @@ static void end_run(Game *g)
 	g->vx = g->vy = 0.0f;
 	g->blink_timer = 0.0f;
 	g->flash_timer = 0.0f;
+	g->cursor = 0;
+	g->new_best = false;
+	// A run with a cheat on never counts: no coins, no best height.
+	if (!g->godmode) {
+		int height = game_height_m(g);
+		g->save.runs++;
+		g->save.coins += game_run_coins(g);
+		if (height > g->save.best_height) {
+			g->save.best_height = height;
+			g->new_best = true;
+		}
+		g->save_dirty = true;
+	}
 }
 
 // Is this needle spot a fumble? The two ends of the bar are.
 static bool is_fumble(float pos) { return fabsf(pos - 0.5f) >= 0.5f - FUMBLE_HALF; }
 
-static float power_at(float pos)
+static float power_at(const Game *g, float pos)
 {
 	if (is_fumble(pos)) return FUMBLE_POWER;
 	float d = fabsf(pos - 0.5f);
-	if (d <= GREEN_HALF) return 1.0f;
-	float frac = (d - GREEN_HALF) / ((0.5f - FUMBLE_HALF) - GREEN_HALF);
+	if (d <= g->green_half) return 1.0f;
+	float frac = (d - g->green_half) / ((0.5f - FUMBLE_HALF) - g->green_half);
 	return 1.0f + (MIN_POWER - 1.0f) * clampf(frac, 0.0f, 1.0f);
 }
 
@@ -367,25 +467,16 @@ static void meter_stop(Game *g)
 	g->meter_done = true;
 	g->meter_result_timer = METER_SHOW_TIME;
 	bool fumbled = is_fumble(g->needle);
-	float power = power_at(g->needle);
-	if (fumbled)             snprintf(g->meter_text, sizeof(g->meter_text), "FUMBLE!");
+	float power = power_at(g, g->needle);
+	if (fumbled)              snprintf(g->meter_text, sizeof(g->meter_text), "FUMBLE!");
 	else if (power >= 0.999f) snprintf(g->meter_text, sizeof(g->meter_text), "PERFECT!");
-	else if (power >= 0.7f)  snprintf(g->meter_text, sizeof(g->meter_text), "Good  %d%%", (int)(power * 100.0f));
-	else                     snprintf(g->meter_text, sizeof(g->meter_text), "Weak  %d%%", (int)(power * 100.0f));
+	else if (power >= 0.7f)   snprintf(g->meter_text, sizeof(g->meter_text), "Good  %d%%", (int)(power * 100.0f));
+	else                      snprintf(g->meter_text, sizeof(g->meter_text), "Weak  %d%%", (int)(power * 100.0f));
 	launch(g, power);
 }
 
-static float get_steer(Game *g, const GameInput *in)
-{
-	if (in->keys_x != 0.0f) return clampf(in->keys_x, -1.0f, 1.0f);
-	if (!in->has_tilt) return 0.0f;
-	float lean = in->tilt_x - g->tilt_zero;
-	float mag = fabsf(lean);
-	if (mag <= TILT_DEAD) return 0.0f;
-	float s = (mag - TILT_DEAD) / (TILT_FULL - TILT_DEAD);
-	s = clampf(s, 0.0f, 1.0f);
-	return lean < 0.0f ? -s : s;
-}
+// Sideways input from -1 (full left) to 1 (full right). The 3DS has no tilt now: buttons only.
+static float get_steer(const GameInput *in) { return clampf(in->keys_x, -1.0f, 1.0f); }
 
 static void update_parry_state(Game *g, const GameInput *in, float dt)
 {
@@ -393,7 +484,7 @@ static void update_parry_state(Game *g, const GameInput *in, float dt)
 	switch (g->pstate) {
 	case PS_READY: {
 		bool can = g->run == RUN_FLYING && g->hearts > 0 && !g->just_launched;
-		if (can && in->tap_pressed) set_pstate(g, PS_PARRY, PARRY_WINDOW);
+		if (can && in->tap_pressed) set_pstate(g, PS_PARRY, g->parry_window);
 		break;
 	}
 	case PS_PARRY:
@@ -413,6 +504,74 @@ static void update_parry_state(Game *g, const GameInput *in, float dt)
 
 // ---------- enemies ----------
 
+// Makes a shot (an imp's rock or a jet's rocket) at a spot, flying at this velocity.
+static void spawn_shot(Game *g, int kind, float x, float y, float vx, float vy)
+{
+	Enemy *s = free_slot(g);
+	if (s == NULL) return;
+	memset(s, 0, sizeof(*s));
+	s->active = true;
+	s->kind = kind;
+	s->x = x;
+	s->y = y;
+	s->vx = vx;
+	s->vy = vy;
+	s->angle = atan2f(vy, vx);   // a rocket's art points right, so turn it the way it flies
+}
+
+// Direction toward where he will be when something of this speed arrives.
+static void aim_at(const Game *g, const Enemy *e, float speed, float *ax, float *ay)
+{
+	float dx = g->px - e->x, dy = g->py - e->y;
+	float distance = sqrtf(dx * dx + dy * dy);
+	float tx = g->px + g->vx * (distance / speed);
+	float ty = g->py + g->vy * (distance / speed);
+	float ddx = tx - e->x, ddy = ty - e->y;
+	float len = sqrtf(ddx * ddx + ddy * ddy);
+	if (len < 0.0001f) { *ax = 0.0f; *ay = -1.0f; return; }
+	*ax = ddx / len;
+	*ay = ddy / len;
+}
+
+// Imp and jet: while he is nearby, shoot something at him now and then.
+static void enemy_shooter(Game *g, Enemy *e, bool alert, float dt)
+{
+	bool jet = e->kind == KIND_JET;
+	float interval = jet ? JET_INTERVAL : THROW_INTERVAL;
+	if (jet) {
+		// A jet cruises across the sky (around the screen edge like birds) while it shoots.
+		if (!e->awake && alert) e->awake = true;
+		if (e->awake) e->x = wrap_x(e->x + e->dir * JET_SPEED * dt);
+		e->flip = e->dir < 0.0f;   // it faces the way it flies
+	} else {
+		e->flip = g->px < e->x;    // the imp faces him
+	}
+	e->throw_left -= dt;
+	e->tint = 0.0f;
+	if (!alert) {
+		if (!jet) e->frame = 0;
+		return;
+	}
+	e->timer -= dt;
+	bool warning = e->timer < 0.3f;
+	if (!jet) {
+		// 2 throw (just let go), 1 wind up (the warning), 0 idle in between
+		e->frame = e->throw_left > 0.0f ? 2 : (e->timer < WARNING_TIME ? 1 : 0);
+	} else if (warning && ((int)(e->timer * 20.0f)) % 2 == 0) {
+		e->tint = 0.5f;            // a jet has one frame, so its warning is a flicker of brightness
+	}
+	if (e->timer <= 0.0f) {
+		e->timer = interval;
+		e->throw_left = THROW_POSE_TIME;
+		float speed = jet ? ROCKET_SPEED : ROCK_SPEED;
+		float ax, ay;
+		aim_at(g, e, speed, &ax, &ay);
+		spawn_shot(g, jet ? KIND_ROCKET : KIND_ROCK, e->x, e->y, ax * speed, ay * speed);
+	}
+}
+
+static bool off_sides(const Enemy *e) { return e->x < -20.0f || e->x > WORLD_W + 20.0f; }
+
 static void enemy_move(Game *g, Enemy *e, float dt)
 {
 	float below = g->py - e->y;
@@ -420,18 +579,122 @@ static void enemy_move(Game *g, Enemy *e, float dt)
 	switch (e->kind) {
 	case KIND_CRITTER:
 		if (!e->awake && alert) e->awake = true;
-		if (e->awake) e->y -= DRIFT_SPEED * dt;
+		if (e->awake) {
+			e->y -= DRIFT_SPEED * dt;
+			// frames 1 and 2 are the two walking poses, taking turns
+			e->timer += dt;
+			e->frame = 1 + (int)(e->timer / WALK_FRAME_TIME) % 2;
+		}
 		break;
+	case KIND_FROG:
+		// frame 0 chilling, 1 getting ready, 2 jumping. The jump frame is a front view: never flipped.
+		e->flip = g->px < e->x && e->phase != PHASE_LEAP;
+		if (e->phase == PHASE_SLEEP) {
+			e->frame = 0;
+			if (alert) { e->phase = PHASE_WINDUP; e->timer = WINDUP_TIME; }
+		} else if (e->phase == PHASE_WINDUP) {
+			e->frame = 1;
+			e->timer -= dt;
+			if (e->timer <= 0.0f) {
+				float ax, ay;
+				e->phase = PHASE_LEAP;
+				e->frame = 2;
+				e->flip = false;
+				aim_at(g, e, LEAP_SPEED, &ax, &ay);
+				e->vx = ax * LEAP_SPEED;
+				e->vy = ay * LEAP_SPEED;
+				e->timer = 12.0f;
+			}
+		} else {
+			// A real jump: gravity bends the path, so it rises, reaches an apex, and falls back.
+			e->vy += LEAP_GRAVITY * dt;
+			e->x = wrap_x(e->x + e->vx * dt);
+			e->y += e->vy * dt;
+			e->timer -= dt;
+			if (e->timer <= 0.0f || e->y > g->py + 450.0f) e->active = false;
+		}
+		break;
+	case KIND_IMP:
+	case KIND_JET:
+		enemy_shooter(g, e, alert, dt);
+		break;
+	case KIND_ROCK:
+		e->x += e->vx * dt;
+		e->y += e->vy * dt;
+		e->timer += dt;
+		if (e->timer > 4.0f || off_sides(e)) e->active = false;
+		break;
+	case KIND_ROCKET: {
+		// A rocket bends toward him, but only so fast, so a sideways dodge can shake it.
+		float hl = sqrtf(e->vx * e->vx + e->vy * e->vy);
+		float hx = hl > 0.0001f ? e->vx / hl : 1.0f, hy = hl > 0.0001f ? e->vy / hl : 0.0f;
+		float wx = g->px - e->x, wy = g->py - e->y;
+		float wl = sqrtf(wx * wx + wy * wy);
+		if (wl > 0.0001f) { wx /= wl; wy /= wl; } else { wx = hx; wy = hy; }
+		float turn = clampf(atan2f(hx * wy - hy * wx, hx * wx + hy * wy), -ROCKET_TURN * dt, ROCKET_TURN * dt);
+		float c = cosf(turn), s = sinf(turn);
+		float nx = hx * c - hy * s, ny = hx * s + hy * c;
+		e->vx = nx * ROCKET_SPEED;
+		e->vy = ny * ROCKET_SPEED;
+		e->angle = atan2f(e->vy, e->vx);
+		e->x += e->vx * dt;
+		e->y += e->vy * dt;
+		e->timer += dt;
+		if (e->timer > 4.0f || off_sides(e)) e->active = false;
+		break;
+	}
 	case KIND_BIRD:
 		if (!e->awake && alert) e->awake = true;
+		e->timer += dt;
+		e->frame = (int)(e->timer / FLAP_TIME) % 2;   // flaps all the time, and faces the way it flies
+		e->flip = e->dir < 0.0f;
 		if (e->awake) e->x = wrap_x(e->x + e->dir * BIRD_SPEED * dt);
 		break;
-	case KIND_BALLOON:
+	case KIND_SHIP:
+		if (!e->awake && alert) e->awake = true;
+		e->angle = e->dir * PI_F / 2.0f;   // the art points up: a quarter turn puts the nose first
+		e->timer += dt;
+		e->frame = (int)(e->timer / FLAME_TIME) % 2;
+		if (e->awake) e->x = wrap_x(e->x + e->dir * SHIP_SPEED * dt);
+		break;
+	case KIND_ALIEN:
+		if (!e->awake && alert) { e->awake = true; e->home_x = e->x; }
+		if (e->awake) {
+			e->weave_t += dt * WEAVE_SPEED;
+			e->x = e->home_x + sinf(e->weave_t) * WEAVE_WIDTH;
+		}
+		break;
+	case KIND_BALLOON: {
 		e->weave_t += dt * 1.5f;
 		e->x = wrap_x(e->x + e->dir * BALLOON_SPEED * dt);
 		e->y = e->home_y + sinf(e->weave_t) * BALLOON_BOB;
+		// Lean with the sway: the sheet's frames are 0 slight left, 1 further left, 2 full right, 3 slight right.
+		float lean = cosf(e->weave_t);
+		e->frame = lean > 0.66f ? 2 : (lean > 0.0f ? 3 : (lean > -0.66f ? 0 : 1));
 		break;
 	}
+	}
+}
+
+// How wide and tall an enemy's hit box is right now. A rocket turns, so its box is the one around its turned shape.
+static void enemy_box(const Enemy *e, float *w, float *h)
+{
+	*w = KIND_W[e->kind];
+	*h = KIND_H[e->kind];
+	if (e->kind == KIND_ROCKET) {
+		float c = fabsf(cosf(e->angle)), s = fabsf(sinf(e->angle));
+		*w = c * KIND_W[KIND_ROCKET] + s * KIND_H[KIND_ROCKET];
+		*h = s * KIND_W[KIND_ROCKET] + c * KIND_H[KIND_ROCKET];
+	}
+}
+
+// Flash white for a blink, then burst into bits. The color says how it ended.
+static void resolve(Enemy *e, uint32_t color, bool perfect)
+{
+	e->resolved = true;
+	e->resolve_t = 0.08f;
+	e->resolve_color = color;   // the burst is made when the flash ends, so remember how it ended
+	e->resolve_perfect = perfect;
 }
 
 // What happens when an enemy touches him.
@@ -439,9 +702,10 @@ static void enemy_move(Game *g, Enemy *e, float dt)
 //  - Only a falling him can be hit. Going up he passes through everything.
 static void enemy_contact(Game *g, Enemy *e, bool falling)
 {
-	float w = KIND_W[e->kind], h = KIND_H[e->kind];
-	float zone_cy = g->py + ZONE_CENTER;
-	bool in_zone = wrap_dx(e->x, g->px) < (ZONE_W + w) / 2.0f && fabsf(e->y - zone_cy) < (ZONE_H + h) / 2.0f;
+	float w, h;
+	enemy_box(e, &w, &h);
+	float zone_cy = g->py + g->zone_center;
+	bool in_zone = wrap_dx(e->x, g->px) < (g->zone_w + w) / 2.0f && fabsf(e->y - zone_cy) < (g->zone_h + h) / 2.0f;
 	float feet = g->py + PLAYER_HALF;
 	float top = e->y - h / 2.0f;
 	bool under = in_zone && top >= feet - 1.0f;
@@ -451,37 +715,69 @@ static void enemy_contact(Game *g, Enemy *e, bool falling)
 			boost(g, PERFECT_BOOST);
 			g->parry_coins += PERFECT_PARRY_COINS;
 			g->stat_perfects++;
-			add_popup(g, e->x, e->y, "Perfect parry!", C_TEAL);
+			resolve(e, C_TEAL, true);
 		} else {
 			boost(g, NORMAL_BOOST);
 			g->parry_coins += NORMAL_PARRY_COINS;
-			add_popup(g, e->x, e->y, "Parried", C_BLUSH);
+			resolve(e, C_BLUSH, false);
 		}
 		g->stat_parries++;
-		e->active = false;
 	} else if (under && g->pstate == PS_GUARD) {
-		add_popup(g, e->x, e->y, "Guarded", C_AQUA);
-		e->active = false;
-	} else if (falling) {
+		resolve(e, C_AQUA, false);
+	} else if (falling && !g->godmode) {
 		bool hit = wrap_dx(e->x, g->px) < (PLAYER_HALF * 2.0f + w) / 2.0f && fabsf(e->y - g->py) < (PLAYER_HALF * 2.0f + h) / 2.0f;
 		if (hit) {
 			hurt(g, HIT_POP);
 			g->stat_hits++;
-			add_popup(g, e->x, e->y, "Hit!", C_WHITE);
-			e->active = false;
+			resolve(e, C_WHITE, false);
 		}
 	}
 }
 
-// ---------- the main update ----------
-
-void game_init(Game *g, uint32_t seed)
+// Resolved enemies flash for a moment, then burst and are gone.
+static void update_resolved(Game *g, Enemy *e, float dt)
 {
+	e->resolve_t -= dt;
+	if (e->resolve_t > 0.0f) return;
+	uint32_t colors[3] = {e->resolve_color, C_WHITE, C_ICE};
+	if (e->resolve_perfect) spawn_burst(g, e->x, e->y, colors, 3, 10, 110.0f);
+	else         spawn_burst(g, e->x, e->y, colors, 2, 6, 70.0f);
+	e->active = false;
+}
+
+// ---------- starting over, and the save ----------
+
+static void apply_upgrades(Game *g)
+{
+	g->max_hearts = MAX_HEARTS + g->save.levels[3];
+	g->launch_speed = LAUNCH_SPEED + LAUNCH_STEP * (float)g->save.levels[2];
+	g->green_half = GREEN_HALF + GREEN_STEP * (float)g->save.levels[0];
+	g->sweep_time = SWEEP_TIME + NEEDLE_STEP * (float)g->save.levels[1];
+}
+
+// Resets everything about a run. The save, cheats and menu state are kept.
+static void begin_run(Game *g, uint32_t seed)
+{
+	Scene scene = g->scene;
+	int cursor = g->cursor;
+	SaveData save = g->save;
+	bool dirty = g->save_dirty, god = g->godmode;
 	memset(g, 0, sizeof(*g));
+	g->scene = scene;
+	g->cursor = cursor;
+	g->save = save;
+	g->save_dirty = dirty;
+	g->godmode = god;
+
 	g->rng = seed ? seed : 0x1234567u;
 	g->run = RUN_WAITING;
 	g->pstate = PS_READY;
-	g->hearts = MAX_HEARTS;
+	apply_upgrades(g);
+	g->hearts = g->max_hearts;
+	g->parry_window = PARRY_WINDOW;
+	g->zone_w = ZONE_W;
+	g->zone_h = ZONE_H;
+	g->zone_center = ZONE_TOP + ZONE_H / 2.0f;
 	g->px = WORLD_W / 2.0f;
 	g->ground_y = 270.0f;          // his height standing on the ground
 	g->py = g->ground_y;
@@ -494,34 +790,173 @@ void game_init(Game *g, uint32_t seed)
 	update_spawner(g);
 }
 
+void game_init(Game *g, uint32_t seed)
+{
+	memset(g, 0, sizeof(*g));
+	g->scene = SCENE_TITLE;
+	begin_run(g, seed);
+}
+
+// The save is one line: "PTM1 coins best runs level0 level1 level2 level3".
+void game_load_save(Game *g, const char *text)
+{
+	int v[3 + SHOP_ITEMS];
+	if (sscanf(text, "PTM1 %d %d %d %d %d %d %d", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6]) != 7) return;
+	g->save.coins = v[0] < 0 ? 0 : v[0];
+	g->save.best_height = v[1] < 0 ? 0 : v[1];
+	g->save.runs = v[2] < 0 ? 0 : v[2];
+	for (int i = 0; i < SHOP_ITEMS; i++) g->save.levels[i] = v[3 + i] < 0 ? 0 : v[3 + i];
+	apply_upgrades(g);
+	if (g->run == RUN_WAITING) g->hearts = g->max_hearts;
+}
+
+int game_save_text(const Game *g, char *out, int size)
+{
+	return snprintf(out, (size_t)size, "PTM1 %d %d %d %d %d %d %d\n", g->save.coins, g->save.best_height, g->save.runs,
+	                g->save.levels[0], g->save.levels[1], g->save.levels[2], g->save.levels[3]);
+}
+
+// ---------- the shop ----------
+
+typedef struct { const char *name, *desc; int max; float base, growth; } ShopDef;
+static const ShopDef SHOP[SHOP_ITEMS] = {
+	{"Wide Green",  "A bigger green zone on the launch meter.", 5, 15.0f, 1.7f},
+	{"Slow Needle", "The meter needle sweeps more slowly.",     4, 20.0f, 1.7f},
+	{"Power Launch","A perfect launch goes higher.",            5, 25.0f, 1.8f},
+	{"Extra Heart", "Start every run with one more heart.",     3, 40.0f, 2.2f},
+};
+
+// Price of the next level, or -1 if it is already maxed.
+static int shop_cost(const Game *g, int i)
+{
+	if (g->save.levels[i] >= SHOP[i].max) return -1;
+	return (int)roundf(SHOP[i].base * powf(SHOP[i].growth, (float)g->save.levels[i]));
+}
+
+static void shop_buy(Game *g, int i)
+{
+	int cost = shop_cost(g, i);
+	if (cost < 0 || g->save.coins < cost) return;
+	g->save.coins -= cost;
+	g->save.levels[i]++;
+	g->save_dirty = true;
+	apply_upgrades(g);
+	g->hearts = g->max_hearts;
+}
+
+// ---------- the menus ----------
+
+typedef struct { float x, y, w, h; } Rect;
+
+static bool rect_has(Rect r, float x, float y) { return x >= r.x && x < r.x + r.w && y >= r.y && y < r.y + r.h; }
+
+// The buttons sit on the bottom screen, the only one that feels touches.
+static const Rect TITLE_BTNS[3] = {{60, BOTTOM_Y + 18, 200, 46}, {60, BOTTOM_Y + 72, 200, 46}, {60, BOTTOM_Y + 126, 200, 46}};
+static const Rect OVER_BTNS[3]  = {{60, BOTTOM_Y + 18, 200, 40}, {60, BOTTOM_Y + 64, 200, 40}, {60, BOTTOM_Y + 110, 200, 40}};
+static const Rect CHEAT_BTNS[2] = {{20, BOTTOM_Y + 18, 280, 46}, {100, BOTTOM_Y + 170, 120, 40}};
+static const Rect END_BTN       = {SCREEN_W - 72, TALL_H - 38, 66, 30};
+
+static Rect shop_rect(int i)
+{
+	if (i < SHOP_ITEMS) return (Rect){10, BOTTOM_Y + 4 + 48 * (float)i, 300, 44};
+	return (Rect){100, BOTTOM_Y + 4 + 48 * SHOP_ITEMS + 2, 120, 34};
+}
+
+// Moves the pick with the d-pad and returns the button chosen by A or a touch, or -1.
+static int menu_pick(Game *g, const GameInput *in, int count, Rect (*rect_of)(int, const void *), const void *ctx)
+{
+	if (in->nav_down) g->cursor = (g->cursor + 1) % count;
+	if (in->nav_up) g->cursor = (g->cursor + count - 1) % count;
+	if (in->touch_pressed) {
+		for (int i = 0; i < count; i++) {
+			if (rect_has(rect_of(i, ctx), in->touch_x, in->touch_y)) { g->cursor = i; return i; }
+		}
+	}
+	if (in->confirm) return g->cursor;
+	return -1;
+}
+
+static Rect rects_from_array(int i, const void *ctx) { return ((const Rect *)ctx)[i]; }
+static Rect rects_from_shop(int i, const void *ctx) { (void)ctx; return shop_rect(i); }
+
+static void go_to(Game *g, Scene s)
+{
+	g->scene = s;
+	g->cursor = 0;
+}
+
+static void update_title(Game *g, const GameInput *in)
+{
+	int hit = menu_pick(g, in, 3, rects_from_array, TITLE_BTNS);
+	if (hit == 0) {
+		g->scene = SCENE_PLAY;
+		begin_run(g, g->rng * 2654435761u + 12345u);
+	} else if (hit == 1) {
+		go_to(g, SCENE_SHOP);
+	} else if (hit == 2) {
+		go_to(g, SCENE_CHEATS);
+	}
+}
+
+static void update_shop(Game *g, const GameInput *in)
+{
+	int hit = menu_pick(g, in, SHOP_ITEMS + 1, rects_from_shop, NULL);
+	if (hit >= 0 && hit < SHOP_ITEMS) shop_buy(g, hit);
+	else if (hit == SHOP_ITEMS || in->back) go_to(g, SCENE_TITLE);
+}
+
+static void update_cheats(Game *g, const GameInput *in)
+{
+	int hit = menu_pick(g, in, 2, rects_from_array, CHEAT_BTNS);
+	if (hit == 0) g->godmode = !g->godmode;
+	else if (hit == 1 || in->back) go_to(g, SCENE_TITLE);
+}
+
+// The three buttons on the game over screen.
+static void update_over_buttons(Game *g, const GameInput *in)
+{
+	if (g->over_timer > 0.0f) return;   // the wait means a late tap cannot hit one by accident
+	int hit = menu_pick(g, in, 3, rects_from_array, OVER_BTNS);
+	if (hit == 0) {
+		begin_run(g, g->rng * 2654435761u + 12345u);
+	} else if (hit == 1) {
+		go_to(g, SCENE_SHOP);
+	} else if (hit == 2) {
+		go_to(g, SCENE_TITLE);
+	}
+}
+
+// ---------- the main update ----------
+
 void game_update(Game *g, const GameInput *in, float dt)
 {
-	g->just_launched = false;
+	if (g->scene == SCENE_TITLE) { update_title(g, in); return; }
+	if (g->scene == SCENE_SHOP)  { update_shop(g, in); return; }
+	if (g->scene == SCENE_CHEATS) { update_cheats(g, in); return; }
 
-	// After landing: wait a moment, then a tap starts over.
+	g->just_launched = false;
+	update_bits(g, dt);
+
+	// After landing: wait a moment, then the buttons work.
 	if (g->run == RUN_OVER) {
 		g->over_timer -= dt;
-		update_popups(g, dt);
-		if (in->tap_pressed && g->over_timer <= 0.0f) {
-			uint32_t next = g->rng * 2654435761u + 12345u;
-			game_init(g, next);
-		}
+		update_over_buttons(g, in);
 		return;
 	}
 
 	// Moving
-	if (!g->grounded) {
+	if (g->godmode && g->run == RUN_FLYING) {
+		// Cheat: no gravity. He climbs at a steady speed and steers like normal.
+		g->vy = -GODMODE_CLIMB;
+		g->vx = get_steer(in) * STEER_SPEED;
+	} else if (!g->grounded) {
 		float pull = g->vy < 0.0f ? GRAVITY : (g->hearts > 0 ? FALL_GRAVITY : PLUMMET_GRAVITY);
 		float cap = g->hearts > 0 ? MAX_FALL_SPEED : PLUMMET_SPEED;
 		g->vy = minf2(g->vy + pull * dt, cap);
-		g->vx = get_steer(g, in) * STEER_SPEED;
+		g->vx = get_steer(in) * STEER_SPEED;
 	} else {
 		g->vx = 0.0f;
 		if (g->run == RUN_WAITING) {
-			if (!g->tilt_zeroed && in->has_tilt) {
-				g->tilt_zero = in->tilt_x;   // however he holds the 3DS at the start is "level"
-				g->tilt_zeroed = true;
-			}
 			if (!g->meter_running && !g->meter_done) {
 				g->meter_running = true;
 				g->meter_t = 0.0f;
@@ -545,7 +980,7 @@ void game_update(Game *g, const GameInput *in, float dt)
 	// The needle keeps sweeping while the player decides.
 	if (g->meter_running) {
 		g->meter_age += dt;
-		g->meter_t += dt / SWEEP_TIME;
+		g->meter_t += dt / g->sweep_time;
 		g->needle = pingpong1(g->meter_t);
 	} else if (g->meter_done) {
 		g->meter_result_timer -= dt;
@@ -554,8 +989,17 @@ void game_update(Game *g, const GameInput *in, float dt)
 	if (g->run == RUN_FLYING) {
 		g->max_rise = maxf2(g->max_rise, g->start_y - g->py);
 		if (!g->left_ground) g->left_ground = !g->grounded;
-		else if (g->grounded) end_run(g);
+		else if (g->grounded) end_run(g);   // touching the ground ends the run
+		// With no hearts left he plummets, and after a moment of that the run is over.
+		if (g->run == RUN_FLYING && g->hearts <= 0 && is_falling(g)) {
+			g->disarmed_fall += dt;
+			if (g->disarmed_fall >= DISARMED_END) end_run(g);
+		}
+		// Godmode never ends a run by itself: SELECT or the END button does.
+		if (g->run == RUN_FLYING && g->godmode &&
+		    (in->select || (in->touch_pressed && rect_has(END_BTN, in->touch_x, in->touch_y)))) end_run(g);
 	}
+	if (g->run == RUN_OVER) return;
 
 	update_parry_state(g, in, dt);
 
@@ -573,6 +1017,7 @@ void game_update(Game *g, const GameInput *in, float dt)
 		for (int i = 0; i < MAX_ENEMIES; i++) {
 			Enemy *e = &g->enemies[i];
 			if (!e->active) continue;
+			if (e->resolved) { update_resolved(g, e, dt); continue; }
 			enemy_move(g, e, dt);
 			// A disarmed him just plummets: nothing can touch him any more.
 			if (e->active && g->hearts > 0) enemy_contact(g, e, falling);
@@ -580,7 +1025,6 @@ void game_update(Game *g, const GameInput *in, float dt)
 	}
 
 	update_spawner(g);
-	update_popups(g, dt);
 }
 
 // ---------- drawing ----------
@@ -612,7 +1056,7 @@ static void draw_meter(const Game *g, const Renderer *r)
 	int steps = 24;
 	for (int i = 0; i < steps; i++) {
 		float pos = (i + 0.5f) / steps;
-		uint32_t col = is_fumble(pos) ? C_MAROON : meter_color(power_at(pos));
+		uint32_t col = is_fumble(pos) ? C_MAROON : meter_color(power_at(g, pos));
 		r->rect(r->ud, mx + 1.0f + (mw - 2.0f) * i / steps, my + 1.0f, (mw - 2.0f) / steps + 0.5f, mh - 2.0f, col);
 	}
 	float nx = mx + 1.0f + (mw - 2.0f) * g->needle;
@@ -621,7 +1065,125 @@ static void draw_meter(const Game *g, const Renderer *r)
 	if (g->meter_done) r->text(r->ud, SCREEN_W / 2.0f, my - 24.0f, 0.5f, C_WHITE, 1, g->meter_text);
 }
 
-void game_draw(const Game *g, const Renderer *r)
+// Which of his five frames he is showing.
+static int pose_of(const Game *g)
+{
+	if (g->pstate == PS_PARRY) return POSE_PARRY;
+	if (g->blink_timer > 0.0f) return POSE_HURT;   // the half second after a hit, while he blinks
+	if (g->run == RUN_FLYING && !g->grounded) return g->vy < 0.0f ? POSE_UP : POSE_DOWN;
+	return POSE_IDLE;
+}
+
+// Draws him standing at a screen spot: the smear (behind), then him, then his sword.
+// tint_color and tint_amount are his state color (see below).
+static void draw_swordsman(const Game *g, const Renderer *r, float cx, float cy, int pose,
+                           uint32_t tint_color, float tint_amount)
+{
+	if (pose == POSE_PARRY) {
+		r->sprite(r->ud, ART_SMEAR, 0, cx, cy + g->zone_center * VIEW_SCALE, VIEW_SCALE, 0.0f, 0, C_WHITE, 0.0f);
+	}
+	r->sprite(r->ud, ART_SWORDSMAN, pose, cx, cy, VIEW_SCALE, 0.0f, 0, tint_color, tint_amount);
+	if (pose != POSE_PARRY) {
+		// The sword's grip is at x 5, and y 2 from the top (or 18 when it is flipped upside down).
+		bool flipped = SWORD_FLIP[pose];
+		float gripx = 5.0f, gripy = flipped ? 18.0f : 2.0f;
+		float topleft_x = SWORD_HAND_X[pose] - gripx, topleft_y = SWORD_HAND_Y[pose] - gripy;
+		// from the top left of his square to the sword's middle, then to his middle
+		float mx = topleft_x + 5.0f - 8.0f, my = topleft_y + 10.0f - 8.0f;
+		r->sprite(r->ud, ART_SWORD, 0, cx + mx * VIEW_SCALE, cy + my * VIEW_SCALE, VIEW_SCALE, 0.0f,
+		          flipped ? 2 : 0, tint_color, tint_amount);
+	}
+}
+
+static void draw_enemy(const Game *g, const Renderer *r, const Enemy *e)
+{
+	float cx = to_x(e->x), cy = to_y(g, e->y);
+	if (cy < -60.0f || cy > TALL_H + 60.0f) return;
+	if (e->spot && needs_ledge(e->kind)) {
+		float lx = to_x(e->x), ly = to_y(g, e->spot_y);
+		orect(r, lx, ly + 3.0f, LEDGE_W * VIEW_SCALE, 6.0f, C_NAVY);
+	}
+	float tint = e->resolved ? 1.0f : e->tint;
+	r->sprite(r->ud, KIND_ART[e->kind], e->frame, cx, cy + KIND_ART_DY[e->kind] * VIEW_SCALE,
+	          VIEW_SCALE * KIND_SCALE[e->kind], e->angle, e->flip ? 1 : 0, C_WHITE, tint);
+}
+
+static void draw_button(const Renderer *r, Rect b, const char *label, bool picked, bool grey)
+{
+	if (picked) r->rect(r->ud, b.x - 4.0f, b.y - 4.0f, b.w + 8.0f, b.h + 8.0f, C_WHITE);
+	r->rect(r->ud, b.x - 2.0f, b.y - 2.0f, b.w + 4.0f, b.h + 4.0f, C_BLACK);
+	r->rect(r->ud, b.x, b.y, b.w, b.h, grey ? C_DEEP : (picked ? C_PINK : C_ROSE));
+	r->text(r->ud, b.x + b.w / 2.0f, b.y + (b.h - 20.0f) / 2.0f, 0.55f, C_WHITE, 1, label);
+}
+
+static void draw_backdrop(const Renderer *r, bool with_swordsman, const Game *g)
+{
+	r->rect(r->ud, -60.0f, 0.0f, SCREEN_W + 120.0f, (float)TALL_H, C_ICE);
+	float ground = SCREEN_H - 24.0f;
+	r->rect(r->ud, -60.0f, ground, SCREEN_W + 120.0f, 24.0f, C_DEEP);
+	if (with_swordsman) draw_swordsman(g, r, SCREEN_W / 2.0f, ground - 8.0f * VIEW_SCALE, POSE_IDLE, C_WHITE, 0.0f);
+	r->rect(r->ud, -60.0f, 0.0f, 60.0f, (float)TALL_H, C_BLACK);
+	r->rect(r->ud, (float)SCREEN_W, 0.0f, 60.0f, (float)TALL_H, C_BLACK);
+}
+
+static void draw_title(const Game *g, const Renderer *r)
+{
+	char buf[64];
+	draw_backdrop(r, true, g);
+	r->text(r->ud, SCREEN_W / 2.0f, 24.0f, 0.9f, C_WHITE, 1, "PARRY");
+	r->text(r->ud, SCREEN_W / 2.0f, 66.0f, 0.9f, C_WHITE, 1, "THE MOON");
+	snprintf(buf, sizeof(buf), "Coins: %d", g->save.coins);
+	r->text(r->ud, SCREEN_W / 2.0f, 124.0f, 0.5f, C_WHITE, 1, buf);
+	snprintf(buf, sizeof(buf), "Best: %d m", g->save.best_height);
+	r->text(r->ud, SCREEN_W / 2.0f, 148.0f, 0.5f, C_WHITE, 1, buf);
+	draw_button(r, TITLE_BTNS[0], "PLAY", g->cursor == 0, false);
+	draw_button(r, TITLE_BTNS[1], "SHOP", g->cursor == 1, false);
+	draw_button(r, TITLE_BTNS[2], "CHEATS", g->cursor == 2, false);
+}
+
+static void draw_shop(const Game *g, const Renderer *r)
+{
+	char buf[64];
+	draw_backdrop(r, false, g);
+	r->text(r->ud, SCREEN_W / 2.0f, 24.0f, 0.8f, C_WHITE, 1, "SHOP");
+	snprintf(buf, sizeof(buf), "Coins: %d", g->save.coins);
+	r->text(r->ud, SCREEN_W / 2.0f, 70.0f, 0.55f, C_WHITE, 1, buf);
+	r->text(r->ud, SCREEN_W / 2.0f, 110.0f, 0.38f, C_WHITE, 1, "D-pad to pick, A or touch to buy");
+	if (g->cursor < SHOP_ITEMS) r->text(r->ud, SCREEN_W / 2.0f, 140.0f, 0.38f, C_WHITE, 1, SHOP[g->cursor].desc);
+	for (int i = 0; i < SHOP_ITEMS; i++) {
+		Rect b = shop_rect(i);
+		bool picked = g->cursor == i;
+		int cost = shop_cost(g, i);
+		bool afford = cost >= 0 && g->save.coins >= cost;
+		if (picked) r->rect(r->ud, b.x - 3.0f, b.y - 3.0f, b.w + 6.0f, b.h + 6.0f, C_WHITE);
+		r->rect(r->ud, b.x - 2.0f, b.y - 2.0f, b.w + 4.0f, b.h + 4.0f, C_BLACK);
+		r->rect(r->ud, b.x, b.y, b.w, b.h, afford ? (picked ? C_PINK : C_ROSE) : C_DEEP);
+		snprintf(buf, sizeof(buf), "%s  %d/%d", SHOP[i].name, g->save.levels[i], SHOP[i].max);
+		r->text(r->ud, b.x + 8.0f, b.y + 4.0f, 0.5f, C_WHITE, 0, buf);
+		r->text(r->ud, b.x + 8.0f, b.y + 24.0f, 0.34f, C_WHITE, 0, SHOP[i].desc);
+		if (cost < 0) snprintf(buf, sizeof(buf), "MAXED");
+		else snprintf(buf, sizeof(buf), "%d", cost);
+		r->text(r->ud, b.x + b.w - 8.0f, b.y + 4.0f, 0.5f, C_WHITE, 2, buf);
+	}
+	draw_button(r, shop_rect(SHOP_ITEMS), "BACK", g->cursor == SHOP_ITEMS, false);
+}
+
+static void draw_cheats(const Game *g, const Renderer *r)
+{
+	char buf[64];
+	draw_backdrop(r, false, g);
+	r->text(r->ud, SCREEN_W / 2.0f, 24.0f, 0.8f, C_WHITE, 1, "CHEATS");
+	r->text(r->ud, SCREEN_W / 2.0f, 80.0f, 0.4f, C_WHITE, 1, "Runs with a cheat on never");
+	r->text(r->ud, SCREEN_W / 2.0f, 100.0f, 0.4f, C_WHITE, 1, "save coins or height.");
+	r->text(r->ud, SCREEN_W / 2.0f, 140.0f, 0.38f, C_WHITE, 1, "Godmode: enemies cannot hurt you and");
+	r->text(r->ud, SCREEN_W / 2.0f, 158.0f, 0.38f, C_WHITE, 1, "you fly up with no gravity.");
+	r->text(r->ud, SCREEN_W / 2.0f, 176.0f, 0.38f, C_WHITE, 1, "SELECT or END finishes a run.");
+	snprintf(buf, sizeof(buf), "GODMODE: %s", g->godmode ? "ON" : "OFF");
+	draw_button(r, CHEAT_BTNS[0], buf, g->cursor == 0, false);
+	draw_button(r, CHEAT_BTNS[1], "BACK", g->cursor == 1, false);
+}
+
+static void draw_play(const Game *g, const Renderer *r)
 {
 	char buf[64];
 
@@ -631,41 +1193,29 @@ void game_draw(const Game *g, const Renderer *r)
 	float ground_top = to_y(g, g->ground_y + PLAYER_HALF);
 	if (ground_top < TALL_H) r->rect(r->ud, -60.0f, ground_top, SCREEN_W + 120.0f, (float)TALL_H, C_DEEP);
 
-	// enemies, with a navy ledge under the critters
+	// enemies, with a navy ledge under the ones that stand
 	for (int i = 0; i < MAX_ENEMIES; i++) {
-		const Enemy *e = &g->enemies[i];
-		if (!e->active) continue;
-		float cx = to_x(e->x), cy = to_y(g, e->y);
-		if (cy < -40.0f || cy > TALL_H + 40.0f) continue;
-		if (e->kind == KIND_CRITTER) {
-			orect(r, cx, to_y(g, e->spot_y) + 3.0f, LEDGE_W * VIEW_SCALE, 6.0f, C_NAVY);
-		}
-		orect(r, cx, cy, KIND_W[e->kind] * VIEW_SCALE, KIND_H[e->kind] * VIEW_SCALE, KIND_COLOR[e->kind]);
+		if (g->enemies[i].active) draw_enemy(g, r, &g->enemies[i]);
 	}
 
-	// the swordsman, who blinks after a hit
+	// bursts of bits
+	for (int i = 0; i < MAX_BITS; i++) {
+		const Bit *b = &g->bits[i];
+		if (!b->on) continue;
+		float s = (b->life > 0.35f * 0.4f ? 3.0f : 1.0f) * VIEW_SCALE;
+		r->rect(r->ud, to_x(b->x) - s / 2.0f, to_y(g, b->y) - s / 2.0f, s, s, b->color);
+	}
+
+	// the swordsman, who blinks after a hit. His art is his normal look; other states paint him one color.
 	bool visible = g->blink_timer <= 0.0f || ((int)(g->blink_timer * 20.0f)) % 2 == 0;
 	if (visible) {
-		uint32_t color;
-		if (g->flash_timer > 0.0f) color = C_WHITE;
-		else switch (g->pstate) {
-			case PS_PARRY: color = C_WHITE; break;
-			case PS_GUARD: color = C_AQUA; break;
-			case PS_COOLDOWN: color = C_DEEP; break;
-			default: color = g->hearts > 0 ? C_BLUSH : C_DEEP; break;   // dark teal means disarmed
-		}
-		float pcx = to_x(g->px), pcy = to_y(g, g->py);
-		orect(r, pcx, pcy, PLAYER_HALF * 2.0f * VIEW_SCALE, PLAYER_HALF * 2.0f * VIEW_SCALE, color);
-		if (g->pstate == PS_PARRY) {
-			// a see-through box shows the parry zone under his feet
-			r->rect(r->ud, pcx - ZONE_W / 2.0f * VIEW_SCALE, pcy + 8.0f * VIEW_SCALE, ZONE_W * VIEW_SCALE, 24.0f * VIEW_SCALE, 0xFFFFFF73u);
-		}
-	}
-
-	// floating words
-	for (int i = 0; i < MAX_POPUPS; i++) {
-		const Popup *p = &g->popups[i];
-		if (p->on) r->text(r->ud, to_x(p->x), to_y(g, p->y) - 8.0f, 0.4f, p->color, 1, p->text);
+		uint32_t color = g->hearts > 0 ? C_BLUSH : C_DEEP;
+		float amount = g->hearts > 0 ? 0.0f : 0.65f;   // dark teal means disarmed
+		if (g->pstate == PS_GUARD)    { color = C_AQUA; amount = 0.65f; }
+		if (g->pstate == PS_COOLDOWN) { color = C_DEEP; amount = 0.65f; }
+		if (g->pstate == PS_PARRY)    { amount = 0.0f; }
+		if (g->flash_timer > 0.0f)    { color = C_WHITE; amount = 1.0f; }
+		draw_swordsman(g, r, to_x(g->px), to_y(g, g->py), pose_of(g), color, amount);
 	}
 
 	// The sides of the top screen are wider than the play area, so cover them.
@@ -675,24 +1225,58 @@ void game_draw(const Game *g, const Renderer *r)
 	// HUD
 	for (int i = 0; i < g->hearts; i++) orect(r, 11.0f + i * 14.0f, 11.0f, 10.0f, 10.0f, C_ROSE);
 	if (g->run == RUN_FLYING) {
-		snprintf(buf, sizeof(buf), "%d m", game_height_m(g));
+		float rise = maxf2(g->start_y - g->py, 0.0f);
+		snprintf(buf, sizeof(buf), "%d m", (int)(rise / PIXELS_PER_METER));
 		r->text(r->ud, SCREEN_W - 6.0f, 2.0f, 0.45f, C_WHITE, 2, buf);
 		snprintf(buf, sizeof(buf), "+%d coins", game_run_coins(g));
 		r->text(r->ud, 6.0f, 20.0f, 0.4f, C_WHITE, 0, buf);
+	} else if (g->run == RUN_WAITING) {
+		snprintf(buf, sizeof(buf), "Coins: %d", g->save.coins);
+		r->text(r->ud, 6.0f, 20.0f, 0.4f, C_WHITE, 0, buf);
+		snprintf(buf, sizeof(buf), "Best: %d m", g->save.best_height);
+		r->text(r->ud, 6.0f, 36.0f, 0.4f, C_WHITE, 0, buf);
+	}
+	if (g->godmode && g->run != RUN_OVER) {
+		r->text(r->ud, 6.0f, 54.0f, 0.4f, C_WHITE, 0, "CHEATS ON");
+		if (g->run == RUN_FLYING) draw_button(r, END_BTN, "END", false, false);
 	}
 
 	if (g->run == RUN_WAITING) {
-		r->text(r->ud, SCREEN_W / 2.0f, TALL_H - 90.0f, 0.4f, C_WHITE, 1, "Tap to stop the needle in the green");
-		r->text(r->ud, SCREEN_W / 2.0f, TALL_H - 74.0f, 0.4f, C_WHITE, 1, "Tilt or d-pad to steer");
+		r->text(r->ud, SCREEN_W / 2.0f, TALL_H - 100.0f, 0.4f, C_WHITE, 1, "Press A or touch to stop the needle");
+		r->text(r->ud, SCREEN_W / 2.0f, TALL_H - 82.0f, 0.4f, C_WHITE, 1, "D-pad or circle pad to steer");
 	}
 	draw_meter(g, r);
 
 	if (g->run == RUN_OVER) {
-		r->text(r->ud, SCREEN_W / 2.0f, 60.0f, 0.6f, C_WHITE, 1, "Run over");
+		r->rect(r->ud, 0.0f, 0.0f, (float)SCREEN_W, (float)TALL_H, 0x0000008Cu);   // darkens the play area behind the text
+		r->text(r->ud, SCREEN_W / 2.0f, 24.0f, 0.65f, C_WHITE, 1, "Run over");
 		snprintf(buf, sizeof(buf), "Height: %d m", game_height_m(g));
-		r->text(r->ud, SCREEN_W / 2.0f, 96.0f, 0.5f, C_WHITE, 1, buf);
-		snprintf(buf, sizeof(buf), "Coins: +%d", game_run_coins(g));
-		r->text(r->ud, SCREEN_W / 2.0f, 120.0f, 0.5f, C_WHITE, 1, buf);
-		r->text(r->ud, SCREEN_W / 2.0f, 156.0f, 0.4f, C_WHITE, 1, "Tap to go again");
+		r->text(r->ud, SCREEN_W / 2.0f, 70.0f, 0.5f, C_WHITE, 1, buf);
+		if (g->godmode) {
+			r->text(r->ud, SCREEN_W / 2.0f, 100.0f, 0.45f, C_WHITE, 1, "Cheats were on,");
+			r->text(r->ud, SCREEN_W / 2.0f, 124.0f, 0.45f, C_WHITE, 1, "nothing saved");
+		} else {
+			snprintf(buf, sizeof(buf), "Best: %d m%s", g->save.best_height, g->new_best ? " (new!)" : "");
+			r->text(r->ud, SCREEN_W / 2.0f, 100.0f, 0.45f, C_WHITE, 1, buf);
+			snprintf(buf, sizeof(buf), "Coins: +%d", game_run_coins(g));
+			r->text(r->ud, SCREEN_W / 2.0f, 124.0f, 0.45f, C_WHITE, 1, buf);
+			snprintf(buf, sizeof(buf), "Total: %d", g->save.coins);
+			r->text(r->ud, SCREEN_W / 2.0f, 148.0f, 0.45f, C_WHITE, 1, buf);
+		}
+		if (g->over_timer <= 0.0f) {
+			draw_button(r, OVER_BTNS[0], "TRY AGAIN", g->cursor == 0, false);
+			draw_button(r, OVER_BTNS[1], "SHOP", g->cursor == 1, false);
+			draw_button(r, OVER_BTNS[2], "MAIN MENU", g->cursor == 2, false);
+		}
+	}
+}
+
+void game_draw(const Game *g, const Renderer *r)
+{
+	switch (g->scene) {
+	case SCENE_TITLE:  draw_title(g, r); break;
+	case SCENE_SHOP:   draw_shop(g, r); break;
+	case SCENE_CHEATS: draw_cheats(g, r); break;
+	case SCENE_PLAY:   draw_play(g, r); break;
 	}
 }

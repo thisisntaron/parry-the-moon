@@ -17,11 +17,24 @@ static void t_rect(void *ud, float x, float y, float w, float h, uint32_t c)
 	draw_calls++;
 	if (!isfinite(x) || !isfinite(y) || !isfinite(w) || !isfinite(h) || w < 0.0f || h < 0.0f) bad_draws++;
 }
+static void t_sprite(void *ud, int art, int frame, float cx, float cy, float scale, float angle, int flip, uint32_t tint, float amount)
+{
+	(void)ud; (void)tint; (void)flip;
+	draw_calls++;
+	if (art < 0 || art >= ART_COUNT || frame < 0 || frame > 4 || !isfinite(cx) || !isfinite(cy) || !isfinite(scale) || !isfinite(angle) || !isfinite(amount)) bad_draws++;
+}
 static void t_text(void *ud, float x, float y, float s, uint32_t c, int a, const char *str)
 {
 	(void)ud; (void)c; (void)a;
 	draw_calls++;
 	if (!isfinite(x) || !isfinite(y) || !isfinite(s) || str == NULL) bad_draws++;
+}
+
+// Starts a run the way the game does: out of the title screen, into the play scene.
+static void start_play(Game *g, uint32_t seed)
+{
+	game_init(g, seed);
+	g->scene = SCENE_PLAY;
 }
 
 static float wdx(float a, float b) { float d = fabsf(a - b); return d < WORLD_W - d ? d : WORLD_W - d; }
@@ -33,12 +46,11 @@ static GameInput bot(const Game *g, BotMode m)
 {
 	GameInput in;
 	memset(&in, 0, sizeof(in));
-	in.has_tilt = true;
 	if (g->run == RUN_WAITING && g->meter_running && g->meter_age > 0.35f) {
 		float want = m.perfect_launch ? 0.015f : 0.25f;
 		if (fabsf(g->needle - 0.5f) < want) in.tap_pressed = true;
 	}
-	if (g->run == RUN_OVER) in.tap_pressed = true;
+	if (g->run == RUN_OVER) in.confirm = true;
 	if (g->run == RUN_FLYING && m.parry && g->vy >= 0.0f && g->hearts > 0) {
 		float best = 1e9f; float dirx = 0.0f;
 		for (int i = 0; i < MAX_ENEMIES; i++) {
@@ -68,13 +80,13 @@ static void check_sane(const Game *g, const char *where)
 
 int main(void)
 {
-	Renderer r = { t_rect, t_text, NULL };
+	Renderer r = { t_rect, t_text, t_sprite, NULL };
 	static Game g;
 
 	// 1. A perfect launch with no parries should climb about 1000 pixels (v squared over 2 g).
 	{
 		BotMode m = { false, true };
-		game_init(&g, 7);
+		start_play(&g, 7);
 		float apex = 0.0f; bool seen = false;
 		for (int f = 0; f < 60 * 20 && !seen; f++) {
 			GameInput in = bot(&g, m);
@@ -89,10 +101,9 @@ int main(void)
 
 	// 2. Meter numbers: green in the middle, fumble at the ends, weaker in between.
 	{
-		game_init(&g, 1);
+		start_play(&g, 1);
 		GameInput in; memset(&in, 0, sizeof(in));
-		in.has_tilt = true;
-		game_update(&g, &in, 1.0f / 60.0f);       // starts the meter
+			game_update(&g, &in, 1.0f / 60.0f);       // starts the meter
 		CHECK(g.meter_running, "the meter should start by itself");
 		g.meter_age = 1.0f; g.needle = 0.02f;
 		in.tap_pressed = true;
@@ -105,7 +116,7 @@ int main(void)
 		BotMode m = { true, true };
 		int ended = 0; long total_parries = 0, total_hits = 0; float best = 0.0f;
 		for (uint32_t seed = 1; seed <= 40; seed++) {
-			game_init(&g, seed * 7919u);
+			start_play(&g, seed * 7919u);
 			int frames = 0; bool done = false;
 			while (frames < 60 * 240 && !done) {
 				GameInput in = bot(&g, m);
@@ -133,8 +144,8 @@ int main(void)
 
 	// 4. Rules: rising cannot be hurt, and an enemy touching his body cannot be parried.
 	{
-		game_init(&g, 3);
-		GameInput in; memset(&in, 0, sizeof(in)); in.has_tilt = true;
+		start_play(&g, 3);
+		GameInput in; memset(&in, 0, sizeof(in));
 		g.run = RUN_FLYING; g.grounded = false; g.left_ground = true; g.vy = -300.0f; g.py = 0.0f; g.ground_y = 270.0f;
 		for (int i = 0; i < MAX_ENEMIES; i++) g.enemies[i].active = false;
 		g.enemies[0] = (Enemy){ .active = true, .kind = KIND_BIRD, .x = g.px, .y = -2.0f, .spot_y = 0.0f, .awake = false, .dir = 1.0f };
@@ -143,7 +154,7 @@ int main(void)
 		CHECK(g.hearts == hearts, "rising through an enemy must not hurt");
 
 		// falling onto the body with a parry already active: not "completely below", so it is a hit
-		game_init(&g, 3);
+		start_play(&g, 3);
 		for (int i = 0; i < MAX_ENEMIES; i++) g.enemies[i].active = false;
 		g.run = RUN_FLYING; g.grounded = false; g.left_ground = true; g.vy = 100.0f; g.py = 0.0f;
 		g.pstate = PS_PARRY; g.ptimer = 0.15f;
@@ -152,13 +163,119 @@ int main(void)
 		CHECK(g.hearts == 2 && g.stat_parries == 0, "an enemy on his body should hurt, not parry (hearts %d, parries %d)", g.hearts, g.stat_parries);
 
 		// an enemy fully below during a perfect parry window: a perfect parry
-		game_init(&g, 3);
+		start_play(&g, 3);
 		for (int i = 0; i < MAX_ENEMIES; i++) g.enemies[i].active = false;
 		g.run = RUN_FLYING; g.grounded = false; g.left_ground = true; g.vy = 100.0f; g.py = 0.0f;
 		g.pstate = PS_PARRY; g.ptimer = 0.15f;
 		g.enemies[0] = (Enemy){ .active = true, .kind = KIND_BIRD, .x = g.px, .y = 22.0f, .spot_y = 27.0f, .dir = 1.0f };
 		game_update(&g, &in, 1.0f / 60.0f);
 		CHECK(g.stat_perfects == 1 && g.vy < -400.0f, "an enemy below should parry perfectly (perfects %d, vy %.0f)", g.stat_perfects, g.vy);
+	}
+
+
+	// 5. The 3DS has no tilt: a tilt-free input steers only with buttons.
+	{
+		start_play(&g, 9);
+		GameInput in; memset(&in, 0, sizeof(in));
+		g.run = RUN_FLYING; g.grounded = false; g.left_ground = true; g.vy = -300.0f; g.py = 0.0f;
+		float x0 = g.px;
+		in.keys_x = 1.0f;
+		for (int i = 0; i < 30; i++) game_update(&g, &in, 1.0f / 60.0f);
+		CHECK(g.px != x0, "the d-pad should steer");
+	}
+
+	// 6. Frogs leap in an arc: they rise, reach an apex, and fall back until they are gone.
+	{
+		start_play(&g, 11);
+		for (int i = 0; i < MAX_ENEMIES; i++) g.enemies[i].active = false;
+		GameInput in; memset(&in, 0, sizeof(in));
+		g.run = RUN_FLYING; g.grounded = false; g.left_ground = true; g.hearts = 0 + 3;
+		g.enemies[0] = (Enemy){ .active = true, .spot = true, .kind = KIND_FROG, .x = 100.0f, .y = -100.0f, .spot_y = -94.0f };
+		float top = 1e9f, start = -100.0f; int frames = 0; bool gone = false;
+		for (; frames < 60 * 20; frames++) {
+			g.py = start - 150.0f; g.vy = 0.0f; g.px = 100.0f; g.cam_y = g.py;   // hold him above the frog
+			game_update(&g, &in, 1.0f / 60.0f);
+			if (!g.enemies[0].active) { gone = true; break; }
+			if (g.enemies[0].y < top) top = g.enemies[0].y;
+		}
+		printf("frog rose %.0f px, gone after %d frames\n", start - top, frames);
+		CHECK(gone, "the frog should fall away and vanish");
+		CHECK(start - top > 100.0f && start - top < 200.0f, "the frog should rise about 140 px, rose %.0f", start - top);
+	}
+
+	// 7. Godmode: no damage, climbs without gravity, and nothing is saved.
+	{
+		start_play(&g, 21);
+		g.godmode = true;
+		BotMode m = { false, true };
+		bool kinds[KIND_COUNT] = {0};
+		int hearts_min = 99; int frames = 0;
+		float best = 0.0f;
+		for (; frames < 60 * 120; frames++) {
+			GameInput in = bot(&g, m);
+			game_update(&g, &in, 1.0f / 60.0f);
+			if (g.run == RUN_FLYING) {
+				if (g.hearts < hearts_min) hearts_min = g.hearts;
+				for (int i = 0; i < MAX_ENEMIES; i++) if (g.enemies[i].active) kinds[g.enemies[i].kind] = true;
+				if (g.max_rise > best) best = g.max_rise;
+				if (frames % 20 == 0) game_draw(&g, &r);
+			}
+			if (g.run == RUN_FLYING && g.max_rise > 20000.0f) break;
+		}
+		int seen = 0; for (int k = 0; k < KIND_COUNT; k++) seen += kinds[k];
+		printf("godmode: climbed %.0f m, hearts never below %d, %d of %d enemy kinds seen\n", best / 10.0f, hearts_min, seen, KIND_COUNT);
+		CHECK(hearts_min == 3, "godmode took damage");
+		CHECK(best > 15000.0f, "godmode should keep climbing (%.0f)", best);
+		CHECK(seen == KIND_COUNT, "every enemy kind should show up on the way up (%d of %d)", seen, KIND_COUNT);
+		GameInput in; memset(&in, 0, sizeof(in)); in.select = true;
+		game_update(&g, &in, 1.0f / 60.0f);
+		CHECK(g.run == RUN_OVER, "SELECT should end a godmode run");
+		CHECK(g.save.coins == 0 && g.save.best_height == 0 && g.save.runs == 0, "a cheat run must not save anything");
+	}
+
+	// 8. Menus and the shop: buttons work by touch and by d-pad, buying costs coins, the save round trips.
+	{
+		game_init(&g, 5);
+		CHECK(g.scene == SCENE_TITLE, "the game starts on the title screen");
+		GameInput in; memset(&in, 0, sizeof(in));
+		in.nav_down = true; game_update(&g, &in, 1.0f / 60.0f);
+		in.nav_down = false; in.confirm = true; game_update(&g, &in, 1.0f / 60.0f);
+		CHECK(g.scene == SCENE_SHOP, "down then A should open the shop");
+		g.save.coins = 100;
+		memset(&in, 0, sizeof(in)); in.touch_pressed = true; in.touch_x = 150.0f; in.touch_y = BOTTOM_Y + 20.0f;
+		game_update(&g, &in, 1.0f / 60.0f);
+		CHECK(g.save.levels[0] == 1 && g.save.coins == 85 && g.save_dirty, "touching the first row should buy Wide Green for 15 (coins %d)", g.save.coins);
+		char text[96];
+		game_save_text(&g, text, sizeof(text));
+		Game h; game_init(&h, 1); game_load_save(&h, text);
+		CHECK(h.save.coins == 85 && h.save.levels[0] == 1, "the save should round trip (%s)", text);
+		memset(&in, 0, sizeof(in)); in.back = true; game_update(&g, &in, 1.0f / 60.0f);
+		CHECK(g.scene == SCENE_TITLE, "B should go back");
+		// cheats page toggles godmode
+		memset(&in, 0, sizeof(in)); in.touch_pressed = true; in.touch_x = 160.0f; in.touch_y = BOTTOM_Y + 150.0f;
+		game_update(&g, &in, 1.0f / 60.0f);
+		CHECK(g.scene == SCENE_CHEATS, "touching CHEATS should open it");
+		memset(&in, 0, sizeof(in)); in.confirm = true; game_update(&g, &in, 1.0f / 60.0f);
+		CHECK(g.godmode, "A on the first cheat should turn godmode on");
+		for (int s = 0; s < 4; s++) { g.scene = (Scene)s; game_draw(&g, &r); }
+	}
+
+	// 9. A normal run saves coins and the best height, and game over has its three buttons.
+	{
+		start_play(&g, 33);
+		BotMode m = { true, true };
+		for (int f = 0; f < 60 * 240 && g.run != RUN_OVER; f++) {
+			GameInput in = bot(&g, m);
+			game_update(&g, &in, 1.0f / 60.0f);
+		}
+		CHECK(g.run == RUN_OVER && g.save.runs == 1 && g.save.coins == game_run_coins(&g) && g.save.best_height == game_height_m(&g) && g.save_dirty,
+		      "a normal run should save (runs %d, coins %d)", g.save.runs, g.save.coins);
+		GameInput in; memset(&in, 0, sizeof(in));
+		for (int f = 0; f < 60; f++) game_update(&g, &in, 1.0f / 60.0f);
+		in.nav_down = true; game_update(&g, &in, 1.0f / 60.0f);
+		in.nav_down = false; in.nav_down = true; game_update(&g, &in, 1.0f / 60.0f);
+		in.nav_down = false; in.confirm = true; game_update(&g, &in, 1.0f / 60.0f);
+		CHECK(g.scene == SCENE_TITLE, "the third game over button is MAIN MENU");
 	}
 
 	CHECK(bad_draws == 0, "%ld bad draw calls out of %ld", bad_draws, draw_calls);
