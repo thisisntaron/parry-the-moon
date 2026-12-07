@@ -10,6 +10,10 @@ const RANGES := {
 	"space": [450.0, 600.0, 100000.0, 100001.0],
 }
 
+# How much longer every zone lasts. 1.0 is the old length, 2.0 doubles every zone (and the sky
+# colors with them). It is the one number to change to make zones longer or shorter.
+const ZONE_STRETCH := 1.75
+
 # What each zone is made of. Each mix adds up to 1.
 const MIX := {
 	"ground": {Enemy.Kind.CRITTER: 0.5, Enemy.Kind.FROG: 0.3, Enemy.Kind.IMP: 0.2},
@@ -35,6 +39,7 @@ static func altitude(y: float, ground_y: float, pixels_per_meter: float) -> floa
 
 # How present a zone is at an altitude, from 0 to 1.
 static func weight(r: Array, alt: float) -> float:
+	alt /= ZONE_STRETCH   # the ranges above are the old lengths, so shrink the altitude to match
 	if alt < r[0] or alt >= r[3]:
 		return 0.0
 	if alt < r[1]:
@@ -71,6 +76,7 @@ static func pick_kind(alt: float) -> int:
 
 
 static func sky_color(alt: float) -> Color:
+	alt /= ZONE_STRETCH
 	var color: Color = SKY[0][1]
 	for band in SKY:
 		if alt >= band[0]:

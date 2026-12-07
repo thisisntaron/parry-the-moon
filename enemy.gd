@@ -11,10 +11,10 @@ const SIZES := {
 	Kind.IMP: Vector2(11, 13),
 	Kind.ROCK: Vector2(8, 8),
 	Kind.BIRD: Vector2(13, 9),
-	Kind.JET: Vector2(13, 8),
+	Kind.JET: Vector2(26, 16),
 	Kind.ROCKET: Vector2(10, 5),
 	Kind.ALIEN: Vector2(13, 10),
-	Kind.SHIP: Vector2(14, 9),
+	Kind.SHIP: Vector2(28, 18),
 	Kind.BALLOON: Vector2(9, 9),
 }
 const COLORS := {
@@ -59,6 +59,13 @@ const FRAMES := {
 const ART_OFFSETS := {
 	Kind.BALLOON: Vector2(0, 3),
 	Kind.ALIEN: Vector2(0, 2),
+}
+
+# Art drawn bigger than its canvas: the jet and the ship are shown at twice their size. Whole
+# numbers keep the pixels square. The hitboxes in SIZES above are doubled to match.
+const ART_SCALE := {
+	Kind.JET: 2.0,
+	Kind.SHIP: 2.0,
 }
 
 @export var kind := Kind.CRITTER
@@ -117,6 +124,7 @@ func _ready() -> void:
 		sprite.hframes = grid.x
 		sprite.vframes = grid.y
 		sprite.position = ART_OFFSETS.get(kind, Vector2.ZERO)
+		sprite.scale = Vector2.ONE * ART_SCALE.get(kind, 1.0)
 		add_child(sprite)
 		rect.visible = false   # the square only comes back for the hit flash
 	if kind == Kind.BIRD:

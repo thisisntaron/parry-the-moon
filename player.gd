@@ -58,6 +58,7 @@ var launch_power := 1.0   # how hard the last launch was, from 0 to 1
 var parry_coins := 0      # coins earned from parries this run
 var coin_label: Label
 var disarmed_fall := 0.0   # how long he has been falling with no hearts
+var menu_button: Button    # game over: back to the title screen
 var cheat_label: Label     # says CHEATS ON while a cheat is active
 var end_button: Button     # godmode never ends a run by itself, so this ends it
 var over_panel: Control   # the game over buttons
@@ -185,6 +186,12 @@ func _ready() -> void:
 	shop_button.position = Vector2((screen.x - 140.0) / 2.0, screen.y * 0.52 + 38.0)
 	shop_button.pressed.connect(_on_shop)
 	over_panel.add_child(shop_button)
+	menu_button = Button.new()
+	menu_button.text = "MAIN MENU"
+	menu_button.size = Vector2(140, 30)
+	menu_button.position = Vector2((screen.x - 140.0) / 2.0, screen.y * 0.52 + 76.0)
+	menu_button.pressed.connect(_on_main_menu)
+	over_panel.add_child(menu_button)
 
 	# Coins and best height, top left under the hearts.
 	Save.ensure_loaded()
@@ -383,6 +390,8 @@ func _end_run() -> void:
 	var earned := run_coins()
 	if end_button != null:
 		end_button.visible = false
+	if cheat_label != null:
+		cheat_label.visible = false
 	if Cheats.any_on():
 		# Cheat runs do not count, so nothing is saved.
 		message.text = "Run over\nHeight: %d m\nCheats were on,\nnothing saved" % height
@@ -394,6 +403,9 @@ func _end_run() -> void:
 
 func _on_retry() -> void:
 	get_tree().reload_current_scene()
+
+func _on_main_menu() -> void:
+	get_tree().change_scene_to_file("res://menu.tscn")
 
 func _on_shop() -> void:
 	Save.open_shop = true
