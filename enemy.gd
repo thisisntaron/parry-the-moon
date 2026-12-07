@@ -14,7 +14,7 @@ const SIZES := {
 	Kind.JET: Vector2(13, 8),
 	Kind.ROCKET: Vector2(10, 5),
 	Kind.ALIEN: Vector2(13, 10),
-	Kind.SHIP: Vector2(22, 12),
+	Kind.SHIP: Vector2(14, 9),
 	Kind.BALLOON: Vector2(9, 9),
 }
 const COLORS := {
@@ -41,6 +41,7 @@ const TEXTURES := {
 	Kind.BALLOON: preload("res://art/balloon.png"),
 	Kind.JET: preload("res://art/jet.png"),
 	Kind.ALIEN: preload("res://art/alien.png"),
+	Kind.SHIP: preload("res://art/ship.png"),
 }
 # Art that holds several frames: how many columns and rows the sheet has. Frames are numbered
 # left to right, then top to bottom (0 is the top left).
@@ -50,6 +51,7 @@ const FRAMES := {
 	Kind.BIRD: Vector2i(2, 1),     # wings up, wings down
 	Kind.IMP: Vector2i(2, 2),      # idle, wind up (rock in hand), throw
 	Kind.BALLOON: Vector2i(2, 2),  # slight left, further left, full right, slight right
+	Kind.SHIP: Vector2i(2, 1),     # the two flame poses, which take turns
 }
 # Art whose hit area is not in the middle of its canvas: how far to slide the art so the
 # part that can hurt him sits on the hitbox. The balloon's body and the saucer sit above their
@@ -72,6 +74,7 @@ const ART_OFFSETS := {
 @export var bird_speed := 70.0       # bird: how fast it flies across
 @export var flap_time := 0.2         # bird: seconds each wing pose shows
 @export var ship_speed := 130.0      # rocket ship: how fast it flies across
+@export var flame_time := 0.1        # rocket ship: seconds each flame pose shows
 @export var weave_width := 40.0      # alien: how far it swings left and right
 @export var weave_speed := 2.0       # alien: how fast it swings
 @export var balloon_speed := 22.0     # balloon: how fast it drifts sideways
@@ -276,6 +279,12 @@ func _flyer(delta: float, alert: bool, player, speed: float) -> void:
 		timer += delta
 		sprite.frame = int(timer / flap_time) % 2
 		sprite.flip_h = dir < 0.0
+	if kind == Kind.SHIP:
+		# The ship art points up. Turn it a quarter turn (exact for pixel art) so the nose leads,
+		# and swap the two flame poses so the exhaust flickers.
+		sprite.rotation = dir * PI / 2.0
+		timer += delta
+		sprite.frame = int(timer / flame_time) % 2
 	if awake:
 		global_position.x = wrapf(global_position.x + dir * speed * delta, 0.0, player.world_width)
 
