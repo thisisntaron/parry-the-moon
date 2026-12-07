@@ -11,7 +11,7 @@ const SIZES := {
 	Kind.IMP: Vector2(11, 13),
 	Kind.ROCK: Vector2(8, 8),
 	Kind.BIRD: Vector2(13, 9),
-	Kind.JET: Vector2(20, 8),
+	Kind.JET: Vector2(13, 8),
 	Kind.ROCKET: Vector2(10, 5),
 	Kind.ALIEN: Vector2(14, 14),
 	Kind.SHIP: Vector2(22, 12),
@@ -39,6 +39,7 @@ const TEXTURES := {
 	Kind.BIRD: preload("res://art/bird.png"),
 	Kind.IMP: preload("res://art/imp.png"),
 	Kind.BALLOON: preload("res://art/balloon.png"),
+	Kind.JET: preload("res://art/jet.png"),
 }
 # Art that holds several frames: how many columns and rows the sheet has. Frames are numbered
 # left to right, then top to bottom (0 is the top left).
@@ -204,19 +205,23 @@ func _frog(delta: float, alert: bool, player) -> void:
 # Imp and jet: while he is falling nearby, shoot something at him now and then.
 func _shooter(delta: float, alert: bool, player, interval: float, shot_kind: int, shot_speed: float) -> void:
 	if sprite != null:
-		# The imp art faces right, so flip it when he is on the imp's left.
+		# The imp and jet art face right, so flip them when he is on their left.
 		sprite.flip_h = player.global_position.x < global_position.x
 		throw_pose_left -= delta
 	if not alert:
 		rect.color = base_color
-		if sprite != null:
+		if kind == Kind.IMP:
 			sprite.frame = 0   # idle
 		return
 	timer -= delta
-	rect.color = base_color.lightened(0.5) if timer < 0.3 else base_color   # warning flash
-	if sprite != null:
+	var warning: bool = timer < 0.3
+	rect.color = base_color.lightened(0.5) if warning else base_color   # warning flash (squares)
+	if kind == Kind.IMP:
 		# 2 throw (just let go), 1 wind up (the warning), 0 idle in between.
 		sprite.frame = 2 if throw_pose_left > 0.0 else (1 if timer < warning_time else 0)
+	elif sprite != null:
+		# A jet has one frame, so its warning is a flicker of brightness before it fires.
+		sprite.modulate = Color(2.0, 2.0, 2.0) if warning and int(timer * 20.0) % 2 == 0 else Color.WHITE
 	if timer <= 0.0:
 		timer = interval
 		throw_pose_left = throw_pose_time
