@@ -7,6 +7,9 @@ extends Node2D
 # (a perfect parry, early in the window, kicks harder). Miss and you eat a short cooldown. Get
 # touched while not parrying and you get knocked back.
 #
+# Parry rule: on the ground, a parry catches anything its box touches. In the air, it only catches
+# enemies that are completely below his feet (so you stomp down on them to climb).
+#
 # Controls: arrow keys or A and D to run. Space, Up or Z to parry.
 # On a phone, use the three pads at the bottom. They read touches directly, so you can hold a
 # run pad with one thumb and tap PARRY with the other.
@@ -45,6 +48,8 @@ const BODY := Rect2(-9.0, -30.0, 18.0, 30.0)
 @export var normal_boost := 300.0 * Metrics.K
 @export var rise_gravity := 400.0 * Metrics.K   # while going up
 @export var fall_gravity := 260.0 * Metrics.K   # while going down (lower is floatier)
+@export var jump_height := 1.0       # multiplies how high a parry sends him (1.0 is the real game's number)
+@export var air_control := 1.0       # multiplies his speed and steering while in the air (1.0 matches the ground)
 @export var hit_pop := 120.0                     # small hop when something hits him
 @export var hit_push := 160.0                    # sideways shove when something hits him
 
@@ -70,6 +75,8 @@ var pad_rects := {}
 var speed_label: Label
 var frame_label: Label
 var window_label: Label
+var jump_label: Label
+var air_label: Label
 var stats_label: Label
 var state_label: Label
 var enemies: Array = []     # each: {node, kind, half (hit box half size), vel, home, alive, respawn, phase}
@@ -218,22 +225,26 @@ func _build_hud() -> void:
 
 	# rows of  [-]  label  [+]
 	var rows := [
-		["speed", 40.0, func(d): _change_speed(d * 10.0)],
-		["frame", 72.0, func(d): _change_frame_time(-d * 0.01)],      # a longer time is a slower animation
-		["window", 104.0, func(d): _change_window(d * 0.01)],
+		["speed", 38.0, func(d): _change_speed(d * 10.0)],
+		["frame", 66.0, func(d): _change_frame_time(-d * 0.01)],      # a longer time is a slower animation
+		["window", 94.0, func(d): _change_window(d * 0.01)],
+		["jump", 122.0, func(d): _change_jump(d * 0.1)],
+		["air", 150.0, func(d): _change_air(d * 0.25)],
 	]
 	for r in rows:
 		var y: float = r[1]
 		var change: Callable = r[2]
-		var minus := _button("-", Vector2(6.0, y), Vector2(28.0, 26.0), root)
-		var lab := _label(Vector2(38.0, y + 2.0), Vector2(130.0, 22.0), root)
-		var plus := _button("+", Vector2(172.0, y), Vector2(28.0, 26.0), root)
+		var minus := _button("-", Vector2(6.0, y), Vector2(28.0, 24.0), root)
+		var lab := _label(Vector2(38.0, y + 1.0), Vector2(130.0, 22.0), root)
+		var plus := _button("+", Vector2(172.0, y), Vector2(28.0, 24.0), root)
 		minus.pressed.connect(func(): change.call(-1.0))
 		plus.pressed.connect(func(): change.call(1.0))
 		match r[0]:
 			"speed": speed_label = lab
 			"frame": frame_label = lab
 			"window": window_label = lab
+			"jump": jump_label = lab
+			"air": air_label = lab
 
 	state_label = _label(Vector2(0.0, screen.y - 142.0), Vector2(screen.x, 22.0), root)
 
@@ -287,10 +298,22 @@ func _change_window(amount: float) -> void:
 	_refresh_labels()
 
 
+func _change_jump(amount: float) -> void:
+	jump_height = clampf(snappedf(jump_height + amount, 0.1), 0.3, 3.0)
+	_refresh_labels()
+
+
+func _change_air(amount: float) -> void:
+	air_control = clampf(snappedf(air_control + amount, 0.25), 0.25, 4.0)
+	_refresh_labels()
+
+
 func _refresh_labels() -> void:
 	speed_label.text = "Run speed: %d" % int(run_speed)
 	frame_label.text = "Frame time: %.2f s" % frame_time
 	window_label.text = "Parry window: %.2f s" % parry_window
+	jump_label.text = "Jump height: %d%%" % int(jump_height * 100.0)
+	air_label.text = "Air control: %d%%" % int(air_control * 100.0)
 	stats_label.text = "Parries %d  Perfect %d  Hits %d" % [parries, perfects, hits]
 
 
@@ -378,6 +401,11 @@ func _zone_rect() -> Rect2:
 	return z
 
 
+# True when the enemy's box sits completely under his feet.
+func _is_below_feet(e: Dictionary) -> bool:
+	return _enemy_rect(e).position.y >= feet_y - 1.0
+
+
 func _body_rect() -> Rect2:
 	var b := BODY
 	b.position += Vector2(hero.position.x, feet_y)
@@ -396,7 +424,7 @@ func _update_parry(delta: float) -> void:
 			timer -= delta
 			var zone := _zone_rect()
 			for e in enemies:
-				if e["alive"] and zone.intersects(_enemy_rect(e)):
+				if e["alive"] and zone.intersects(_enemy_rect(e)) and (_grounded() or _is_below_feet(e)):
 					_parried(e)
 			if timer <= 0.0:
 				# the window closed; if it hit something the boost already happened, and either way he cools down
@@ -410,7 +438,8 @@ func _update_parry(delta: float) -> void:
 
 func _parried(e: Dictionary) -> void:
 	var perfect := _parry_is_perfect()
-	velocity.y = minf(velocity.y, -(perfect_boost if perfect else normal_boost))
+	# a jump's height goes with its launch speed squared, so the height setting scales speed by its square root
+	velocity.y = minf(velocity.y, -(perfect_boost if perfect else normal_boost) * sqrt(jump_height))
 	parries += 1
 	if perfect:
 		perfects += 1
@@ -484,13 +513,15 @@ func _hurt(e: Dictionary) -> void:
 
 func _physics_process(delta: float) -> void:
 	var steer := _steer()
+	# in the air, the air control setting scales both his top speed and how fast he steers
+	var air := 1.0 if _grounded() else air_control
 	if steer != 0.0:
 		facing = steer
 		# turning around brakes first, then speeds up the other way
-		var rate := brake if signf(velocity.x) == -steer else accel
-		velocity.x = move_toward(velocity.x, steer * run_speed, rate * delta)
+		var rate := (brake if signf(velocity.x) == -steer else accel) * air
+		velocity.x = move_toward(velocity.x, steer * run_speed * air, rate * delta)
 	else:
-		velocity.x = move_toward(velocity.x, 0.0, brake * delta)
+		velocity.x = move_toward(velocity.x, 0.0, brake * air * delta)
 
 	# gravity: lighter on the way up, floatier on the way down, nothing while standing on the ground
 	if not _grounded():
