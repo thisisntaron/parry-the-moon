@@ -15,10 +15,10 @@ const RUN_FRAMES := 4
 const WORLD_WIDTH := 1280.0    # wider than the screen, so the camera has something to follow
 const GROUND_Y := 420.0        # where the ground starts (the top edge of it)
 
-@export var run_speed := 140.0   # top speed in pixels per second
+@export var run_speed := 150.0   # top speed in pixels per second
 @export var accel := 900.0       # how fast he speeds up (pixels per second, per second)
 @export var brake := 1200.0      # how fast he slows down when you let go
-@export var frame_time := 0.09   # seconds each run frame shows
+@export var frame_time := 0.15   # seconds each run frame shows
 
 var hero: Sprite2D
 var camera: Camera2D
