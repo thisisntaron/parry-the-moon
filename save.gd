@@ -14,6 +14,7 @@ static var runs := 0
 static var levels := {}   # shop upgrade levels, like {"green": 2}
 static var loaded := false
 static var open_shop := false   # the game over screen sets this so the menu opens on the shop
+static var open_tests := false  # the sprite checker sets this so the menu opens on the test list again
 
 
 # Reads the save file the first time anything needs it. A missing or broken file means a fresh start.

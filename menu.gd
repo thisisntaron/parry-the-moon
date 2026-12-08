@@ -7,6 +7,7 @@ const MAIN_SCENE := "res://main.tscn"
 var home: Control
 var shop: Control
 var cheats: Control
+var tests: Control
 var godmode_button: Button
 var home_coins: Label
 var shop_coins: Label
@@ -27,11 +28,14 @@ func _ready() -> void:
 	home = _build_home(screen)
 	shop = _build_shop(screen)
 	cheats = _build_cheats(screen)
+	tests = _build_tests(screen)
 	add_child(home)
 	add_child(shop)
 	add_child(cheats)
-	_show(shop if Save.open_shop else home)
+	add_child(tests)
+	_show(shop if Save.open_shop else (tests if Save.open_tests else home))
 	Save.open_shop = false
+	Save.open_tests = false
 
 
 # The pixel font looks right at multiples of 8, so every size is rounded to one.
@@ -96,6 +100,7 @@ func _show(which: Control) -> void:
 	home.visible = (which == home)
 	shop.visible = (which == shop)
 	cheats.visible = (which == cheats)
+	tests.visible = (which == tests)
 	_refresh()
 
 
@@ -113,11 +118,35 @@ func _build_home(screen: Vector2) -> Control:
 	shop_button.pressed.connect(func(): _show(shop))
 	var cheats_button := _button("CHEATS", Vector2(screen.x / 2.0 - 70.0, 280.0), Vector2(140.0, 28.0), c)
 	cheats_button.pressed.connect(func(): _show(cheats))
+	var tests_button := _button("TESTS", Vector2(screen.x / 2.0 - 70.0, 316.0), Vector2(140.0, 28.0), c)
+	tests_button.pressed.connect(func(): _show(tests))
 	return c
 
 
 func _play() -> void:
 	get_tree().change_scene_to_file(MAIN_SCENE)
+
+
+# ---------- the test menu: rooms for looking at one thing at a time
+
+func _build_tests(screen: Vector2) -> Control:
+	var c := Control.new()
+	c.size = screen
+	_label("TESTS", Vector2(0.0, 8.0), Vector2(screen.x, 20.0), 16, c)
+	_note("Rooms for trying one thing.", Vector2(10.0, 34.0), c)
+	# Every test is one line in this list: its name, and the scene it opens. Add a line for a new test.
+	var list := [
+		["SPRITE CHECKER", "res://sprite_checker.tscn"],
+	]
+	var y := 70.0
+	for entry in list:
+		var scene_path: String = entry[1]
+		var b := _button(entry[0], Vector2(12.0, y), Vector2(screen.x - 24.0, 34.0), c)
+		b.pressed.connect(func(): get_tree().change_scene_to_file(scene_path))
+		y += 42.0
+	var back := _button("BACK", Vector2(screen.x / 2.0 - 50.0, y + 8.0), Vector2(100.0, 26.0), c)
+	back.pressed.connect(func(): _show(home))
+	return c
 
 
 # ---------- the cheat menu
