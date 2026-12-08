@@ -7,10 +7,10 @@ extends Node2D
 # Controls: arrow keys or A and D, or the two big buttons at the bottom (for a phone).
 # The - and + buttons at the top change his run speed and how fast the run frames swap, live.
 
-const HERO_SHEET := "res://art/hero.png"   # 3 frames of 32x32: idle, run 1, run 2
+const HERO_SHEET := "res://art/hero.png"   # 5 frames of 32x32: idle, then 4 run frames
 const FRAME_IDLE := 0
-const FRAME_RUN_1 := 1
-const FRAME_RUN_2 := 2
+const FRAME_RUN_FIRST := 1   # the run cycle is frames 1 to 4
+const RUN_FRAMES := 4
 
 const WORLD_WIDTH := 1280.0    # wider than the screen, so the camera has something to follow
 const GROUND_Y := 420.0        # where the ground starts (the top edge of it)
@@ -18,7 +18,7 @@ const GROUND_Y := 420.0        # where the ground starts (the top edge of it)
 @export var run_speed := 140.0   # top speed in pixels per second
 @export var accel := 900.0       # how fast he speeds up (pixels per second, per second)
 @export var brake := 1200.0      # how fast he slows down when you let go
-@export var frame_time := 0.12   # seconds each run frame shows
+@export var frame_time := 0.09   # seconds each run frame shows
 
 var hero: Sprite2D
 var camera: Camera2D
@@ -71,7 +71,7 @@ func _build_world() -> void:
 func _build_hero() -> void:
 	hero = Sprite2D.new()
 	hero.texture = load(HERO_SHEET)
-	hero.hframes = 3
+	hero.hframes = 5
 	hero.position = Vector2(160.0, GROUND_Y - 16.0)   # the art is 32 tall, so his feet sit on the ground
 	add_child(hero)
 	camera = Camera2D.new()
@@ -192,9 +192,9 @@ func _physics_process(delta: float) -> void:
 
 	hero.flip_h = facing < 0.0
 	if absf(velocity_x) > 8.0:
-		# the two run frames take turns, faster the closer he is to top speed
+		# the four run frames take turns in order, faster the closer he is to top speed
 		anim_time += delta * clampf(absf(velocity_x) / run_speed, 0.4, 1.0)
-		hero.frame = FRAME_RUN_1 if int(anim_time / frame_time) % 2 == 0 else FRAME_RUN_2
+		hero.frame = FRAME_RUN_FIRST + int(anim_time / frame_time) % RUN_FRAMES
 		state_label.text = "RUN"
 	else:
 		anim_time = 0.0
