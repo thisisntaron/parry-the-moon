@@ -1,11 +1,7 @@
 name: Build 3DS
 
 on:
-  push:
-    paths:
-      - '3ds/**'
-      - 'art/**'
-      - '.github/workflows/build-3ds.yml'
+  # The 3DS port is frozen (the Retroid is the target now), so it only builds when you press the button.
   workflow_dispatch:
 
 permissions:
