@@ -76,12 +76,21 @@ jobs:
           set -o pipefail
           ./godot --headless --export-debug "Android" builds/parry.apk 2>&1 | tee builds/android-build.log
 
-      - name: Save the APK and the log into builds/
+      - name: Publish the APK as the latest release
+        if: steps.build.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git config user.name "build bot"
-          git config user.email "build-bot@users.noreply.github.com"
-          git add -f builds/parry.apk builds/android-build.log 2>/dev/null || true
-          git diff --cached --quiet || (git commit -m "Update Android build" && git pull --rebase && git push)
+          # one rolling release called android-latest, so the repo does not grow by 28 MB every build
+          gh release view android-latest > /dev/null 2>&1 || gh release create android-latest --title "Android build (latest)" --notes "The newest Retroid / Android APK. Download parry.apk and install it."
+          gh release upload android-latest builds/parry.apk --clobber
+
+      - name: Keep the build log
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-build-log
+          path: builds/android-build.log
 
       - name: Fail the run if the build failed
         if: steps.build.outcome == 'failure'

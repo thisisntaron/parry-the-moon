@@ -26,3 +26,7 @@ mono_crash.*.json
 
 # macOS folder settings files
 .DS_Store
+
+# Android builds are published as a release, not committed
+builds/*.apk
+builds/android-build.log
