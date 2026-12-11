@@ -67,3 +67,8 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
 - Redraw all old art at 32x32, piece by piece (swordsman first). Disarmed frame, jet firing frame, logo still to do.
 - A mystery white strip Aaron saw popping up while running right in the first sprite checker. Could not reproduce.
   Possibly an iPhone long-press popup on the old button pad. Ask if it still happens.
+
+## Android signing
+- All Android builds are signed with the committed debug key tools/debug.keystore (password android, alias androiddebugkey).
+  It is not a secret. Keeping it the same means new APKs install over old ones and keep save data.
+  Do not regenerate it. (Before this fix, every build had a new key and updating would have needed an uninstall.)
