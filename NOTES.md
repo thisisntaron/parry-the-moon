@@ -15,8 +15,8 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
   - Parrying is the ONLY way to defeat an enemy. No normal attack.
   - Enemies telegraph: each has a wind up, then an attack. Only the attack frame or its projectile can be parried.
     Parrying the enemy body at any other time does nothing (it was a pogo attack, not a parry).
-  - Everything parryable uses one dedicated color so it reads at a glance. Leaning pink (ROSE or PINK), not final.
-    Keep it in mind while remaking the enemies; that color should then be avoided everywhere else.
+  - Parry color DECIDED: PINK (ec8da1) is reserved for parryable attacks and projectiles only.
+    Everything else (enemies, world, UI) stays in the blues (ICE, AQUA, TEAL, DEEP, NAVY). Keep this in mind while remaking enemies.
   - A parry launches him upward only if he is already airborne. Ground parry still defeats/deflects, no launch.
   - A whiffed parry (hit nothing) has a recovery window where he is vulnerable.
 - The sprite checker code still uses the OLD rules (parry to jump, parry anything in the box). Needs a rework.
@@ -81,7 +81,7 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
 
 ## Open questions and ideas
 - What is the ground parry for, beyond defeating enemies? (No launch on the ground.) Brainstorm later.
-- Exact parry color, and its numbers: wind up length per enemy, parry window, whiff recovery time.
+- Parry numbers: wind up length per enemy, parry window, whiff recovery time.
 - Enemies all need remaking with wind up and attack frames in the parry color.
 - Pick final jump height and air control numbers once Aaron finishes tuning (he should send the values).
 - Controls for the Retroid: D-pad, hall sticks, face buttons, shoulders. Not yet mapped.
