@@ -29,7 +29,10 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
   Only an AIR parry launches him; a ground parry defeats without launching. The parry hit test is still the old one
   (parry anything in the box, in the air only things below his feet) until enemies get wind ups.
   Every hero frame except dead is wired (no death yet, on purpose while testing).
-- First new-rules enemy (Dec 12 2026): the PLANT SHOOTER, in the sprite checker only (two plants on the ground at x 460 and 900).
+- Sprite checker PICKER (Dec 12 2026, Aaron's ask, to cut clutter): tabs HERO, BALLOON, CRITTER, BIRD, PLANT along the top.
+  An enemy tab clears the room, spawns only that kind, and shows only its tuners. HERO shows the hero tuners and keeps
+  whatever enemy is in the room. Starts on HERO with the balloon ladder. New tuners: balloon gap, critter speed, bird speed.
+- First new-rules enemy (Dec 12 2026): the PLANT SHOOTER, in the sprite checker only (PLANT tab; two plants on the ground at x 460 and 900).
   Art: art/plant.png (Aaron's, 5 frames 32x32, faces left: idle, charge 1, charge 2, release, hurt) and
   art/plant_shot.png (4 frame 16x16 PINK ball). Cycle: rest 1.6 s, wind up 0.7 s (half on each charge frame),
   release 0.25 s with the ball fired at its start, straight along the ground at 120 px/s. Only shoots when he is
@@ -37,6 +40,7 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
   it hurts (it survives). Parry the ball (ground or air, any height, no "below feet" rule) and it flies back at that
   plant 1.6x faster; that beats it (hurt frame 0.5 s, then pops, grows back after 3 s). Air parry of a ball launches
   like any air parry. An unparried ball hurts him. Tuners: plant shot speed, plant rest, plant wind up.
+  Aaron: the flat ground shot is fine for a starter enemy (no aiming).
 - Hero art (Dec 12 2026): new 32x32 body sheet with the sword as its own layer (see Numbers). Pink skin is fine (Aaron decided).
 - ARCADE MODE (decided Dec 12 2026): the original endless mode (main.tscn, enemies, zones, upgrades, shop, cheats)
   stays as a just-for-fun arcade mode with the OLD rules (jump only by parrying, perfect parry boost, old gravity).
@@ -63,7 +67,7 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
   no em or en dashes, emoticons are fine outside school and work.
 
 ## Deploying
-- Web: GitHub Pages, https://thisisntaron.github.io/parry-the-moon/ . Cache bust with ?v=N (last told: ?v=60).
+- Web: GitHub Pages, https://thisisntaron.github.io/parry-the-moon/ . Cache bust with ?v=N (last told: ?v=61).
   The Godot project and the web export both live at the repo root. Export web to a temp dir, then copy ONLY index.pck into
   the repo (Aaron's custom index.html, index.js, index.wasm with the tilt shell stay as they are). Commit source plus pck, push.
 - Android: .github/workflows/build-android.yml builds a debug signed APK on every push that changes game files and
@@ -96,8 +100,8 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
 ## Where things are
 - Home screen: menu.gd (title, shop, cheats, TESTS pages built in code). TESTS is a list of name and scene pairs, one line per test.
 - Sprite checker: sprite_checker.gd and .tscn. Hero run and parry-jump test room with critters, birds and a balloon ladder.
-  Live tuners: run speed, frame time, parry window, parry launch, air control, jump height, pre jump, land squash, fall weight,
-  plant shot speed, plant rest, plant wind up. BOXES button shows hitboxes.
+  Live tuners, per picker tab: HERO (run speed, frame time, parry window, parry launch, air control, jump height, pre jump,
+  land squash, fall weight), BALLOON (gap), CRITTER (speed), BIRD (speed), PLANT (shot speed, rest, wind up). BOXES button shows hitboxes.
   Aaron's chosen values so far: run speed 150, frame time 0.15 (set as defaults).
 - Real game: main.tscn, player.gd, enemy.gd (10 kinds), spawner.gd, zones.gd, upgrades.gd, cheats.gd (godmode and END button).
 - Tests: no formal suite for Godot. Headless scripts under /tmp (may be gone), run with `--headless -s script.gd`.

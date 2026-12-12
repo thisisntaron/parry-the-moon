@@ -18,6 +18,10 @@ extends Node2D
 # it flies back at the plant that shot it; that is the only way to beat a plant. An air parry of a
 # ball launches him like any other air parry. The ball hurts him if it touches him unparried.
 #
+# Picker (Dec 12 2026): tabs along the top (HERO, BALLOON, CRITTER, BIRD, PLANT). An enemy tab clears
+# the room, spawns only that kind, and shows only its tuners. HERO shows the hero's tuners and keeps
+# whatever enemy is in the room. It starts on HERO with the balloon ladder.
+#
 # Controls: arrow keys or A and D to run. Jump: Space, Up or W. Parry: Z, X or J.
 # Gamepad: D-pad or left stick to run, A (bottom face button) to jump, B or X to parry.
 # On a phone, use the four pads at the bottom. They read touches directly, so you can hold a
@@ -78,6 +82,9 @@ const BODY := Rect2(-9.0, -30.0, 18.0, 30.0)
 @export var plant_range := 260.0      # only shoots while he is within this many pixels sideways
 @export var shot_speed := 120.0       # pixels per second of the plant's ball
 @export var reflect_speed := 1.6      # a parried ball flies back this many times faster
+@export var critter_speed := 70.0     # pixels per second a critter walks
+@export var bird_speed := 90.0        # pixels per second a bird flies
+@export var balloon_gap := 130.0      # height between balloons on the ladder
 
 var hero: Node2D          # sits at his feet; holds the camera and the art rig
 var rig: HeroRig          # the art; its x scale flips to -1 when he faces left
@@ -121,15 +128,25 @@ var shots: Array = []       # each: {node, vel, reflected, owner (the plant that
 var shot_label: Label
 var rest_label: Label
 var charge_label: Label
+var critter_label: Label
+var bird_label: Label
+var gap_label: Label
+# The picker along the top. "view" is the tab that is open (its tuners show). "spawn" is the one
+# enemy kind in the room; picking an enemy tab spawns only that kind, picking HERO keeps it.
+const TABS := ["hero", "balloon", "critter", "bird", "plant"]
+var view := "hero"
+var spawn := "balloon"
+var tab_buttons := {}       # tab name -> Button
+var tab_rows := {}          # tab name -> Array of the row controls that belong to it
 var elapsed := 0.0
 
 
 func _ready() -> void:
 	_build_world()
 	_build_hero()
-	_build_balloons()
-	_build_plants()
 	_build_hud()
+	_set_spawn(spawn)
+	_set_view(view)
 	_refresh_labels()
 
 
@@ -227,23 +244,25 @@ func _build_balloons() -> void:
 	# (every air parry launches the same height). The first sits low enough that a full jump clears its top.
 	var xs := [110.0, 215.0, 120.0, 210.0, 130.0, 200.0, 150.0]
 	for i in xs.size():
-		_make_enemy("balloon", Vector2(xs[i], GROUND_Y - 60.0 - 130.0 * i))
+		_make_enemy("balloon", Vector2(xs[i], GROUND_Y - 60.0 - balloon_gap * i))
 
 
 func _spawn_walkers(delta: float) -> void:
+	if spawn != "critter" and spawn != "bird":
+		return
 	spawn_timer -= delta
 	if spawn_timer > 0.0:
 		return
 	spawn_timer = randf_range(1.8, 3.0)
 	var side := -1.0 if randf() < 0.5 else 1.0
 	var cam_x := camera.get_screen_center_position().x
-	if randf() < 0.65:
+	if spawn == "critter":
 		var e := _make_enemy("critter", Vector2(cam_x + side * 190.0, GROUND_Y - 16.0))
-		e["vel"] = Vector2(-side * 70.0, 0.0)
+		e["vel"] = Vector2(-side * critter_speed, 0.0)
 	else:
 		var heights := [60.0, 120.0, 190.0, 260.0]
 		var e := _make_enemy("bird", Vector2(cam_x + side * 190.0, GROUND_Y - heights[randi() % heights.size()]))
-		e["vel"] = Vector2(-side * 90.0, 0.0)
+		e["vel"] = Vector2(-side * bird_speed, 0.0)
 
 
 # ---------- the buttons and words on top
@@ -264,30 +283,50 @@ func _build_hud() -> void:
 	boxes.pressed.connect(func(): show_boxes = not show_boxes)
 	stats_label = _label(Vector2(130.0, 8.0), Vector2(186.0, 22.0), root)
 
-	# rows of  [-]  label  [+]
+	# the picker: one tab per sprite
+	var names := {"hero": "HERO", "balloon": "BALLOON", "critter": "CRITTER", "bird": "BIRD", "plant": "PLANT"}
+	var widths := {"hero": 50.0, "balloon": 70.0, "critter": 70.0, "bird": 50.0, "plant": 60.0}
+	var tx := 6.0
+	for t in TABS:
+		var b := _button(names[t], Vector2(tx, 36.0), Vector2(widths[t], 24.0), root)
+		b.add_theme_font_size_override("font_size", 8)
+		b.pressed.connect(_pick_tab.bind(t))
+		tab_buttons[t] = b
+		tab_rows[t] = []
+		tx += widths[t] + 2.0
+
+	# rows of  [-]  label  [+], grouped by tab. Each tab's rows start at the same height,
+	# and only the open tab's rows show.
 	var rows := [
-		["speed", 38.0, func(d): _change_speed(d * 10.0)],
-		["frame", 66.0, func(d): _change_frame_time(-d * 0.01)],      # a longer time is a slower animation
-		["window", 94.0, func(d): _change_window(d * 0.01)],
-		["jump", 122.0, func(d): _change_jump(d * 0.1)],
-		["air", 150.0, func(d): _change_air(d * 0.25)],
-		["hop", 178.0, func(d): _change_hop(d * 8.0)],
-		["crouch", 206.0, func(d): _change_crouch(d * 0.01)],
-		["land", 234.0, func(d): _change_land(d * 0.01)],
-		["fall", 262.0, func(d): _change_fall(d * 0.1)],
-		["shot", 290.0, func(d): _change_shot(d * 20.0)],
-		["rest", 318.0, func(d): _change_rest(d * 0.2)],
-		["charge", 346.0, func(d): _change_charge(d * 0.1)],
+		["hero", "speed", func(d): _change_speed(d * 10.0)],
+		["hero", "frame", func(d): _change_frame_time(-d * 0.01)],      # a longer time is a slower animation
+		["hero", "window", func(d): _change_window(d * 0.01)],
+		["hero", "jump", func(d): _change_jump(d * 0.1)],
+		["hero", "air", func(d): _change_air(d * 0.25)],
+		["hero", "hop", func(d): _change_hop(d * 8.0)],
+		["hero", "crouch", func(d): _change_crouch(d * 0.01)],
+		["hero", "land", func(d): _change_land(d * 0.01)],
+		["hero", "fall", func(d): _change_fall(d * 0.1)],
+		["balloon", "gap", func(d): _change_gap(d * 10.0)],
+		["critter", "critter", func(d): _change_critter(d * 10.0)],
+		["bird", "bird", func(d): _change_bird(d * 10.0)],
+		["plant", "shot", func(d): _change_shot(d * 20.0)],
+		["plant", "rest", func(d): _change_rest(d * 0.2)],
+		["plant", "charge", func(d): _change_charge(d * 0.1)],
 	]
+	var next_y := {}
 	for r in rows:
-		var y: float = r[1]
+		var tab: String = r[0]
+		var y: float = next_y.get(tab, 66.0)
+		next_y[tab] = y + 28.0
 		var change: Callable = r[2]
 		var minus := _button("-", Vector2(6.0, y), Vector2(28.0, 24.0), root)
 		var lab := _label(Vector2(38.0, y + 1.0), Vector2(130.0, 22.0), root)
 		var plus := _button("+", Vector2(172.0, y), Vector2(28.0, 24.0), root)
 		minus.pressed.connect(func(): change.call(-1.0))
 		plus.pressed.connect(func(): change.call(1.0))
-		match r[0]:
+		tab_rows[tab].append_array([minus, lab, plus])
+		match r[1]:
 			"speed": speed_label = lab
 			"frame": frame_label = lab
 			"window": window_label = lab
@@ -300,6 +339,9 @@ func _build_hud() -> void:
 			"shot": shot_label = lab
 			"rest": rest_label = lab
 			"charge": charge_label = lab
+			"gap": gap_label = lab
+			"critter": critter_label = lab
+			"bird": bird_label = lab
 
 	state_label = _label(Vector2(0.0, screen.y - 142.0), Vector2(screen.x, 22.0), root)
 
@@ -310,9 +352,9 @@ func _build_hud() -> void:
 	pad_rects[Pad.RIGHT] = Rect2(82.0, top, 70.0, 96.0)
 	pad_rects[Pad.JUMP] = Rect2(160.0, top, 74.0, 96.0)
 	pad_rects[Pad.PARRY] = Rect2(238.0, top, 74.0, 96.0)
-	var names := {Pad.LEFT: "<", Pad.RIGHT: ">", Pad.JUMP: "JUMP", Pad.PARRY: "PARRY"}
+	var pad_names := {Pad.LEFT: "<", Pad.RIGHT: ">", Pad.JUMP: "JUMP", Pad.PARRY: "PARRY"}
 	for p in pad_rects:
-		var b := _button(names[p], pad_rects[p].position, pad_rects[p].size, root)
+		var b := _button(pad_names[p], pad_rects[p].position, pad_rects[p].size, root)
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		b.add_theme_font_size_override("font_size", 24 if p == Pad.LEFT or p == Pad.RIGHT else 14)
 
@@ -384,6 +426,60 @@ func _change_fall(amount: float) -> void:
 	_refresh_labels()
 
 
+# ---------- the picker
+
+func _pick_tab(t: String) -> void:
+	if t != "hero":
+		_set_spawn(t)
+	_set_view(t)
+
+
+# Opens a tab: shows its tuners, hides the rest, and lights up its button.
+func _set_view(t: String) -> void:
+	view = t
+	for k in TABS:
+		for c in tab_rows[k]:
+			(c as Control).visible = k == t
+		# the open tab is bright, the enemy in the room is a little dimmer, the rest are dim
+		var b: Button = tab_buttons[k]
+		b.modulate = Color(1, 1, 1) if k == t else (Color(0.8, 0.8, 0.8) if k == spawn else Color(0.65, 0.65, 0.65))
+
+
+# Clears the room and fills it with one kind of enemy.
+func _set_spawn(kind: String) -> void:
+	spawn = kind
+	for e in enemies:
+		(e["node"] as Node).queue_free()
+	enemies.clear()
+	for p in plants:
+		(p["node"] as Node).queue_free()
+	plants.clear()
+	for b in shots:
+		(b["node"] as Node).queue_free()
+	shots.clear()
+	match kind:
+		"balloon": _build_balloons()
+		"plant": _build_plants()
+		_: spawn_timer = 0.3   # critters and birds start walking in soon
+
+
+func _change_gap(amount: float) -> void:
+	balloon_gap = clampf(balloon_gap + amount, 60.0, 300.0)
+	if spawn == "balloon":
+		_set_spawn("balloon")   # rebuild the ladder at the new spacing
+	_refresh_labels()
+
+
+func _change_critter(amount: float) -> void:
+	critter_speed = clampf(critter_speed + amount, 10.0, 300.0)
+	_refresh_labels()
+
+
+func _change_bird(amount: float) -> void:
+	bird_speed = clampf(bird_speed + amount, 10.0, 300.0)
+	_refresh_labels()
+
+
 func _change_shot(amount: float) -> void:
 	shot_speed = clampf(shot_speed + amount, 40.0, 400.0)
 	_refresh_labels()
@@ -412,6 +508,9 @@ func _refresh_labels() -> void:
 	shot_label.text = "Plant shot: %d px/s" % int(shot_speed)
 	rest_label.text = "Plant rest: %.1f s" % plant_rest
 	charge_label.text = "Plant wind up: %.1f s" % plant_charge
+	gap_label.text = "Balloon gap: %d px" % int(balloon_gap)
+	critter_label.text = "Critter speed: %d" % int(critter_speed)
+	bird_label.text = "Bird speed: %d" % int(bird_speed)
 	stats_label.text = "Parries %d  Perfect %d  Hits %d" % [parries, perfects, hits]
 
 
