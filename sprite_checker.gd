@@ -13,6 +13,11 @@ extends Node2D
 # Parry rule (old, still here until enemies get wind ups): on the ground, a parry catches anything
 # its box touches. In the air, it only catches enemies that are completely below his feet.
 #
+# Plant shooters (Dec 12 2026): potted plants on the ground that wind up (two charge frames) and
+# spit a PINK ball at him. The plant itself can never be parried. Parry the ball (ground or air) and
+# it flies back at the plant that shot it; that is the only way to beat a plant. An air parry of a
+# ball launches him like any other air parry. The ball hurts him if it touches him unparried.
+#
 # Controls: arrow keys or A and D to run. Jump: Space, Up or W. Parry: Z, X or J.
 # Gamepad: D-pad or left stick to run, A (bottom face button) to jump, B or X to parry.
 # On a phone, use the four pads at the bottom. They read touches directly, so you can hold a
@@ -66,6 +71,13 @@ const BODY := Rect2(-9.0, -30.0, 18.0, 30.0)
 @export var air_control := 1.0       # multiplies his speed and steering while in the air (1.0 matches the ground)
 @export var hit_pop := 120.0                     # small hop when something hits him
 @export var hit_push := 160.0                    # sideways shove when something hits him
+# Plant shooter numbers (all tunable live except range, the charge split and reflect speed).
+@export var plant_rest := 1.6         # seconds of idle between shots
+@export var plant_charge := 0.7       # seconds of wind up (split evenly over the two charge frames)
+@export var plant_release := 0.25     # seconds the release (mouth open) frame shows; the ball comes out at its start
+@export var plant_range := 260.0      # only shoots while he is within this many pixels sideways
+@export var shot_speed := 120.0       # pixels per second of the plant's ball
+@export var reflect_speed := 1.6      # a parried ball flies back this many times faster
 
 var hero: Node2D          # sits at his feet; holds the camera and the art rig
 var rig: HeroRig          # the art; its x scale flips to -1 when he faces left
@@ -104,6 +116,11 @@ var stats_label: Label
 var state_label: Label
 var enemies: Array = []     # each: {node, kind, half (hit box half size), vel, home, alive, respawn, phase}
 var spawn_timer := 1.0
+var plants: Array = []      # each: {node, state, timer, alive, dying, respawn}
+var shots: Array = []       # each: {node, vel, reflected, owner (the plant that shot it)}
+var shot_label: Label
+var rest_label: Label
+var charge_label: Label
 var elapsed := 0.0
 
 
@@ -111,6 +128,7 @@ func _ready() -> void:
 	_build_world()
 	_build_hero()
 	_build_balloons()
+	_build_plants()
 	_build_hud()
 	_refresh_labels()
 
@@ -257,6 +275,9 @@ func _build_hud() -> void:
 		["crouch", 206.0, func(d): _change_crouch(d * 0.01)],
 		["land", 234.0, func(d): _change_land(d * 0.01)],
 		["fall", 262.0, func(d): _change_fall(d * 0.1)],
+		["shot", 290.0, func(d): _change_shot(d * 20.0)],
+		["rest", 318.0, func(d): _change_rest(d * 0.2)],
+		["charge", 346.0, func(d): _change_charge(d * 0.1)],
 	]
 	for r in rows:
 		var y: float = r[1]
@@ -276,6 +297,9 @@ func _build_hud() -> void:
 			"crouch": crouch_label = lab
 			"land": land_label = lab
 			"fall": fall_label = lab
+			"shot": shot_label = lab
+			"rest": rest_label = lab
+			"charge": charge_label = lab
 
 	state_label = _label(Vector2(0.0, screen.y - 142.0), Vector2(screen.x, 22.0), root)
 
@@ -360,6 +384,21 @@ func _change_fall(amount: float) -> void:
 	_refresh_labels()
 
 
+func _change_shot(amount: float) -> void:
+	shot_speed = clampf(shot_speed + amount, 40.0, 400.0)
+	_refresh_labels()
+
+
+func _change_rest(amount: float) -> void:
+	plant_rest = clampf(snappedf(plant_rest + amount, 0.1), 0.2, 5.0)
+	_refresh_labels()
+
+
+func _change_charge(amount: float) -> void:
+	plant_charge = clampf(snappedf(plant_charge + amount, 0.1), 0.2, 2.0)
+	_refresh_labels()
+
+
 func _refresh_labels() -> void:
 	speed_label.text = "Run speed: %d" % int(run_speed)
 	frame_label.text = "Frame time: %.2f s" % frame_time
@@ -370,6 +409,9 @@ func _refresh_labels() -> void:
 	land_label.text = "Land squash: %.2f s" % land_time
 	fall_label.text = "Fall weight: %.1fx" % fall_weight
 	air_label.text = "Air control: %d%%" % int(air_control * 100.0)
+	shot_label.text = "Plant shot: %d px/s" % int(shot_speed)
+	rest_label.text = "Plant rest: %.1f s" % plant_rest
+	charge_label.text = "Plant wind up: %.1f s" % plant_charge
 	stats_label.text = "Parries %d  Perfect %d  Hits %d" % [parries, perfects, hits]
 
 
@@ -540,7 +582,7 @@ func _body_rect() -> Rect2:
 
 func _enemy_rect(e: Dictionary) -> Rect2:
 	var c: Vector2 = (e["node"] as Node2D).position
-	var h: Vector2 = e["half"] * Metrics.ART
+	var h: Vector2 = e["half"] * e.get("art", Metrics.ART)
 	return Rect2(c - h, h * 2.0)
 
 
@@ -675,6 +717,8 @@ func _physics_process(delta: float) -> void:
 	_update_jump(delta)
 	_update_parry(delta)
 	_update_enemies(delta)
+	_update_plants(delta)
+	_update_shots(delta)
 	hurt_timer = maxf(hurt_timer - delta, 0.0)
 	hero.visible = hurt_timer <= 0.0 or int(hurt_timer * 20.0) % 2 == 0
 	_animate(delta)
@@ -723,3 +767,163 @@ func _draw_boxes() -> void:
 	for e in enemies:
 		if e["alive"]:
 			debug.draw_rect(_enemy_rect(e), Color(1, 0.4, 0.4, 0.8), false, 1.0)
+	for p in plants:
+		if p["alive"]:
+			debug.draw_rect(_enemy_rect(p), Color(1, 0.4, 0.4, 0.8), false, 1.0)
+	for b in shots:
+		debug.draw_rect(_enemy_rect(b), Color(1, 1, 0, 0.9), false, 1.0)
+
+
+# ---------- plant shooters (Aaron's 32x32 art, drawn at 1x)
+
+# art/plant.png: 5 frames, 32x32. The art faces LEFT (mouth opens to the left).
+const PLANT_IDLE := 0
+const PLANT_CHARGE_1 := 1     # sucks in, the ball shows in its mouth
+const PLANT_CHARGE_2 := 2     # puffed up, mouth shut
+const PLANT_RELEASE := 3      # mouth open, the ball comes out
+const PLANT_HURT := 4         # hit by its own ball, then it pops
+const PLANT_HURT_TIME := 0.5  # how long the hurt frame shows before it pops
+const PLANT_RESPAWN := 3.0    # seconds until a beaten plant grows back
+# The ball leaves from the mouth: this far in front of the plant's center, and this far up.
+const MOUTH := Vector2(14.0, -6.0)
+enum Plant { REST, CHARGE, RELEASE }
+
+
+func _build_plants() -> void:
+	# two plants on the ground, away from the balloon ladder so they do not crowd it
+	for x in [460.0, 900.0]:
+		var s := Sprite2D.new()
+		s.texture = load("res://art/plant.png")
+		s.hframes = 5
+		s.position = Vector2(x, GROUND_Y - 16.0)   # feet (pot bottom) on the ground
+		add_child(s)
+		# hitbox: the stem and head, a bit smaller than the art
+		plants.append({"node": s, "half": Vector2(8.0, 13.0), "art": 1.0, "state": Plant.REST,
+			"timer": randf_range(0.5, plant_rest), "alive": true, "dying": 0.0, "respawn": 0.0})
+
+
+# 1 when the plant should face right (he is to its right), -1 for left. The art faces left.
+func _plant_dir(p: Dictionary) -> float:
+	return 1.0 if hero.position.x > (p["node"] as Node2D).position.x else -1.0
+
+
+func _update_plants(delta: float) -> void:
+	var body := _body_rect()
+	for p in plants:
+		var n: Sprite2D = p["node"]
+		if not p["alive"]:
+			if p["dying"] > 0.0:
+				# show the hurt frame for a moment, then pop
+				p["dying"] -= delta
+				if p["dying"] <= 0.0:
+					n.visible = false
+					Burst.spawn(self, n.position, [Palette.TEAL, Palette.DEEP, Palette.WHITE], 10, 110.0 * Metrics.K)
+					p["respawn"] = PLANT_RESPAWN
+			else:
+				p["respawn"] -= delta
+				if p["respawn"] <= 0.0:
+					p["alive"] = true
+					p["state"] = Plant.REST
+					p["timer"] = plant_rest
+					n.visible = true
+					n.frame = PLANT_IDLE
+			continue
+		# it turns to face him, but only while resting, so a wind up cannot be dodged by walking past it
+		if p["state"] == Plant.REST:
+			n.flip_h = _plant_dir(p) > 0.0
+		p["timer"] -= delta
+		match p["state"]:
+			Plant.REST:
+				n.frame = PLANT_IDLE
+				if p["timer"] <= 0.0:
+					if absf(hero.position.x - n.position.x) <= plant_range:
+						p["state"] = Plant.CHARGE
+						p["timer"] = plant_charge
+					else:
+						p["timer"] = 0.2   # he is too far; look again soon
+			Plant.CHARGE:
+				n.frame = PLANT_CHARGE_1 if p["timer"] > plant_charge / 2.0 else PLANT_CHARGE_2
+				if p["timer"] <= 0.0:
+					p["state"] = Plant.RELEASE
+					p["timer"] = plant_release
+					n.frame = PLANT_RELEASE
+					_fire(p)
+			Plant.RELEASE:
+				n.frame = PLANT_RELEASE
+				if p["timer"] <= 0.0:
+					p["state"] = Plant.REST
+					p["timer"] = plant_rest
+		# walking into a plant hurts, but does not beat it (only its own ball can)
+		if hurt_timer <= 0.0 and body.intersects(_enemy_rect(p)):
+			_hurt_by(n.position)
+
+
+func _fire(p: Dictionary) -> void:
+	var n: Sprite2D = p["node"]
+	var dir := 1.0 if n.flip_h else -1.0
+	var s := Sprite2D.new()
+	s.texture = load("res://art/plant_shot.png")
+	s.hframes = 4
+	s.position = n.position + Vector2(MOUTH.x * dir, MOUTH.y)
+	s.z_index = 2
+	add_child(s)
+	# straight out along the ground: jump over it, or parry it
+	shots.append({"node": s, "half": Vector2(6.0, 6.0), "art": 1.0, "vel": Vector2(dir * shot_speed, 0.0),
+		"reflected": false, "owner": p})
+
+
+func _update_shots(delta: float) -> void:
+	var body := _body_rect()
+	var i := shots.size() - 1
+	while i >= 0:
+		var b: Dictionary = shots[i]
+		var n: Sprite2D = b["node"]
+		n.position += (b["vel"] as Vector2) * delta
+		n.frame = int(elapsed / 0.1) % 4
+		var gone := false
+		var owner: Dictionary = b["owner"]
+		if b["reflected"]:
+			# a parried ball only cares about the plant that shot it
+			if owner["alive"] and _enemy_rect(b).intersects(_enemy_rect(owner)):
+				owner["alive"] = false
+				owner["dying"] = PLANT_HURT_TIME
+				(owner["node"] as Sprite2D).frame = PLANT_HURT
+				Burst.spawn(self, n.position, [Palette.PINK, Palette.WHITE], 6, 70.0 * Metrics.K)
+				gone = true
+		elif state == State.PARRY and _zone_rect().intersects(_enemy_rect(b)):
+			# parried: send it back at the plant's middle, faster. Any height counts, ground or air.
+			var perfect := _parry_is_perfect()
+			var target: Vector2 = (owner["node"] as Node2D).position
+			b["vel"] = (target - n.position).normalized() * shot_speed * reflect_speed
+			b["reflected"] = true
+			if not _grounded():
+				velocity.y = minf(velocity.y, -parry_boost * sqrt(jump_height))
+				hopping = false
+			parries += 1
+			if perfect:
+				perfects += 1
+			Burst.spawn(self, n.position, [Palette.PINK, Palette.WHITE, Palette.ICE] if perfect else [Palette.PINK, Palette.WHITE], 10 if perfect else 6, 110.0 * Metrics.K if perfect else 70.0 * Metrics.K)
+			_refresh_labels()
+		elif hurt_timer <= 0.0 and body.intersects(_enemy_rect(b)):
+			_hurt_by(n.position)
+			Burst.spawn(self, n.position, [Palette.PINK, Palette.WHITE], 6, 70.0 * Metrics.K)
+			gone = true
+		if absf(n.position.x - hero.position.x) > 400.0 or n.position.x < -50.0 or n.position.x > WORLD_WIDTH + 50.0:
+			gone = true
+		if gone:
+			n.queue_free()
+			shots.remove_at(i)
+		i -= 1
+
+
+# Like _hurt, but nothing gets destroyed (for plants and their balls).
+func _hurt_by(from: Vector2) -> void:
+	hits += 1
+	hurt_timer = HURT_TIME
+	var away := signf(hero.position.x - from.x)
+	velocity.x = (away if away != 0.0 else -facing) * hit_push
+	velocity.y = minf(velocity.y, -hit_pop)
+	prejump_timer = 0.0
+	hopping = false
+	feet_y = minf(feet_y, GROUND_Y - 0.01)
+	_refresh_labels()
