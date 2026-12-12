@@ -30,7 +30,11 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
 - Hero art (Dec 12 2026): new 32x32 body sheet with the sword as its own layer (see Numbers). Pink skin is fine (Aaron decided).
 - ARCADE MODE (decided Dec 12 2026): the original endless mode (main.tscn, enemies, zones, upgrades, shop, cheats)
   stays as a just-for-fun arcade mode with the OLD rules (jump only by parrying, perfect parry boost, old gravity).
-  The home screen button is now ARCADE. New rules and tuning do not apply to it. It will get the new sprites later.
+  The home screen button is now ARCADE. New rules and tuning do not apply to it.
+  Arcade hero uses the NEW hero art (Dec 12 2026): crouch (pre jump) while the launch meter runs, jump rising, fall,
+  air parry with the new smear, hurt, dead on the ground after a run. He faces his steering direction.
+  His parry zone is still the old one (sized from smear_basic, reaches further below him than the new smear shows).
+  All other arcade art (enemies, platforms, smear_basic as zone size, shop sword stats) is old and gets redone later.
 
 ## Target hardware (changed Dec 2026)
 - Main target: Retroid Pocket Duo Lite Plus (Android dual screen clamshell). Aaron has ordered it, not yet arrived.
@@ -49,7 +53,7 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
   no em or en dashes, emoticons are fine outside school and work.
 
 ## Deploying
-- Web: GitHub Pages, https://thisisntaron.github.io/parry-the-moon/ . Cache bust with ?v=N (last told: ?v=58).
+- Web: GitHub Pages, https://thisisntaron.github.io/parry-the-moon/ . Cache bust with ?v=N (last told: ?v=59).
   The Godot project and the web export both live at the repo root. Export web to a temp dir, then copy ONLY index.pck into
   the repo (Aaron's custom index.html, index.js, index.wasm with the tilt shell stay as they are). Commit source plus pck, push.
 - Android: .github/workflows/build-android.yml builds a debug signed APK on every push that changes game files and
@@ -65,9 +69,9 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
 - Palette (12): MAROON 710042, CRIMSON ae2850, ROSE e5587b, PINK ec8da1, BLUSH fbccdc, WHITE ffffff, ICE 95eef4,
   AQUA 78d3d8, TEAL 00b5ae, DEEP 017c83, NAVY 005465, BLACK 000000.
 - Pixel art rules: no small angle rotation (jaggies); 90 degree turns and flips are clean; hitboxes a bit smaller than art.
-- Hero (sprite checker): layered, built in code. art/hero_body.png is 32x32 frames, 8 across and 2 down:
+- Hero: layered, built in code in hero_rig.gd (class HeroRig), shared by the sprite checker and arcade. art/hero_body.png is 32x32 frames, 8 across and 2 down:
   dead, idle, ground parry, hurt, pre jump, jump, fall, air parry, then 4 run frames. Feet on the bottom row.
-  art/sword.png (32x32, blade right) is its own sprite, only turned in 90 degree steps. SWORD_POSE in sprite_checker.gd
+  art/sword.png (32x32, blade right) is its own sprite, only turned in 90 degree steps. SWORD_POSE in hero_rig.gd
   holds its spot, turn and front/behind per frame (measured from Aaron's with-sword sheet, kept in art/source/).
   art/hero_hand.png draws the gripping hand over the hilt. art/hero_air_smear.png is the air parry smear (it draws the blade).
   Hitbox stays BODY (18x30) no matter what the sword does. The old art/hero.png (53x44) is no longer used.

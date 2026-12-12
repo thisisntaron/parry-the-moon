@@ -65,20 +65,8 @@ var over_panel: Control   # the game over buttons
 var over_dim: ColorRect   # darkens the screen behind the game over text
 var retry_button: Button
 var shop_button: Button
-var sprite: Sprite2D      # the swordsman's art, a child of the square so it blinks with it
-var sword_sprite: Sprite2D   # the sword he holds, drawn in front of him
-var smear_sprite: Sprite2D   # the sword's smear, shown while a parry is active (optional art)
-
-# His four poses are the four frames of art/swordsman.png, in this order.
-const POSE_IDLE := 0
-const POSE_UP := 1
-const POSE_DOWN := 2
-const POSE_PARRY := 3
-const POSE_HURT := 4
-# Where his sword hand is in each frame (the pixel boundary at the middle of his 2x2 fist),
-# and whether the sword is drawn flipped upside down (blade up) in that pose.
-const SWORD_HANDS := [Vector2(13, 11), Vector2(13, 13), Vector2(13, 9), Vector2(), Vector2(14, 7)]
-const SWORD_FLIPS := [true, false, true, false, true]   # the parry slot is unused (the smear replaces the sword)
+var rig: HeroRig          # the new 32x32 hero (body, sword layer, hand, air smear), a child of the square so it blinks with it
+var facing := 1.0         # 1 looks right, -1 looks left; follows his sideways speed
 var sprite_mat: ShaderMaterial
 
 @onready var square: ColorRect = $ColorRect
@@ -100,6 +88,7 @@ func _ready() -> void:
 	zone_size *= sword["zone_scale"]
 	# If the sword has smear art, the art IS the parry zone: its canvas size is the hit area.
 	var smear_path: String = sword.get("smear", "")
+	# (Arcade keeps sizing the zone from the old smear_basic art, so its reach is unchanged.)
 	if smear_path != "" and ResourceLoader.exists(smear_path):
 		zone_size = (load(smear_path) as Texture2D).get_size() * Metrics.ART
 		zone_center = zone_top + zone_size.y / 2.0
@@ -251,38 +240,12 @@ void fragment() {
 """
 	sprite_mat = ShaderMaterial.new()
 	sprite_mat.shader = shader
-	# The art is a sheet of five 16x16 frames side by side: idle, going up, going down, parry, hurt.
-	sprite = Sprite2D.new()
-	sprite.texture = preload("res://art/swordsman.png")
-	sprite.hframes = 5
-	sprite.frame = POSE_IDLE
-	sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sprite.material = sprite_mat
-	sprite.position = square.size / 2.0
-	sprite.scale = Vector2.ONE * Metrics.ART
-	square.add_child(sprite)
-
-	# The sword is its own sprite, drawn in front of him and moved to his hand for each pose.
-	# Its art is 10 wide with a 2 pixel grip in the top 3 rows. The tint material is shared.
-	sword_sprite = Sprite2D.new()
-	sword_sprite.texture = load(Swords.current()["art"])
-	sword_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	sword_sprite.material = sprite_mat
-	sword_sprite.centered = false
-	sword_sprite.scale = Vector2.ONE * Metrics.ART
-	square.add_child(sword_sprite)
-
-	# Optional: if the equipped sword has smear art, it fills the parry zone while a parry is active.
-	var smear_path: String = Swords.current().get("smear", "")
-	if smear_path != "" and ResourceLoader.exists(smear_path):
-		smear_sprite = Sprite2D.new()
-		smear_sprite.texture = load(smear_path)
-		smear_sprite.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-		smear_sprite.position = Vector2(0.0, zone_center)   # the zone is centered here, relative to him
-		smear_sprite.visible = false
-		smear_sprite.scale = Vector2.ONE * Metrics.ART
-		add_child(smear_sprite)
-		move_child(smear_sprite, 0)   # behind him, so his hands stay on top
+	# The new hero (Dec 2026), the same rig the sprite checker uses. Its node sits at his feet,
+	# which are at the bottom middle of the 32x32 square. The art is 1x (no Metrics.ART scale).
+	# The parry zone is unchanged (arcade keeps its old rules); the air smear is only the look.
+	rig = HeroRig.new(sprite_mat)
+	rig.position = Vector2(square.size.x / 2.0, square.size.y)
+	square.add_child(rig)
 	_update_pose()
 	_apply_color()
 
@@ -454,32 +417,34 @@ func _update_state(delta: float) -> void:
 			if timer <= 0.0:
 				_set_state(State.READY, 0.0)
 
-# Picks his frame and puts the sword in his hand. Runs every physics frame and on every state change.
+# Picks his frame. Runs every physics frame and on every state change.
 func _update_pose() -> void:
-	if sprite == null:
+	if rig == null:
 		return
-	var pose := POSE_IDLE
+	if velocity.x > 10.0:
+		facing = 1.0
+	elif velocity.x < -10.0:
+		facing = -1.0
+	rig.scale.x = facing
+	var f := HeroRig.FRAME_IDLE
+	var grounded := is_on_floor()
 	if state == State.PARRY:
-		pose = POSE_PARRY
+		f = HeroRig.FRAME_GROUND_PARRY if grounded else HeroRig.FRAME_AIR_PARRY
 	elif blink_timer > 0.0:
-		pose = POSE_HURT   # the half second after a hit, while he blinks
-	elif run == Run.FLYING and not is_on_floor():
-		pose = POSE_UP if velocity.y < 0.0 else POSE_DOWN
-	sprite.frame = pose
-	if smear_sprite != null:
-		smear_sprite.visible = (pose == POSE_PARRY)
-	sword_sprite.visible = (pose != POSE_PARRY)   # during a parry the smear replaces the sword
-	if pose != POSE_PARRY:
-		var flipped: bool = SWORD_FLIPS[pose]
-		sword_sprite.flip_v = flipped
-		# The sword's grip is at x 5, and y 2 from the top (or 18 when flipped upside down).
-		var grip := Vector2(5, 18) if flipped else Vector2(5, 2)
-		sword_sprite.position = (SWORD_HANDS[pose] - grip) * Metrics.ART
+		f = HeroRig.FRAME_HURT   # the half second after a hit, while he blinks
+	elif run == Run.FLYING and not grounded:
+		f = HeroRig.FRAME_JUMP if velocity.y < 0.0 else HeroRig.FRAME_FALL
+	elif run == Run.WAITING and meter != null and meter.running:
+		f = HeroRig.FRAME_PRE_JUMP   # crouching while the launch meter runs
+	elif run == Run.OVER and grounded:
+		f = HeroRig.FRAME_DEAD
+	if rig.frame != f:
+		rig.set_frame(f)
 
 func _set_state(new_state: State, duration: float) -> void:
 	state = new_state
 	timer = duration
-	arc.visible = (state == State.PARRY) and smear_sprite == null   # the box is only a stand-in until smear art exists
+	arc.visible = false   # the old see-through parry box; the hero's air smear shows the parry now
 	_update_pose()
 	_apply_color()
 
