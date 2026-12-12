@@ -17,6 +17,8 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
     Parrying the enemy body at any other time does nothing (it was a pogo attack, not a parry).
   - Parry color DECIDED: PINK (ec8da1) is reserved for parryable attacks and projectiles only.
     Everything else (enemies, world, UI) stays in the blues (ICE, AQUA, TEAL, DEEP, NAVY). Keep this in mind while remaking enemies.
+    Exception (Aaron, Dec 12 2026): a projectile being charged may show PINK as a tell (the plant's charge frame 1).
+    Small non-blue accents like the plant's crimson pot are fine if they cannot be confused with PINK.
   - A parry launches him upward only if he is already airborne. Ground parry still defeats/deflects, no launch.
   - Every air parry launches to the SAME height (Dec 12 2026): a perfect parry gives no extra height for now,
     because predictable platforming needs a consistent height. Perfect still counts and bursts bigger. May rework later.
@@ -110,7 +112,6 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
 - What is the ground parry for, beyond defeating enemies? (No launch on the ground.) Brainstorm later.
 - Parry numbers: wind up length per enemy, parry window, whiff recovery time.
 - Enemies all need remaking with wind up and attack frames in the parry color. Plant shooter is the first (done).
-- Plant shooter: charge frame 1 shows the ball in its mouth in PINK (4 px) before it is parryable. Keep as a tell, or recolor? (asked Dec 12)
 - Pick final numbers once Aaron finishes tuning: jump height, pre jump, land squash, parry launch, air control.
 - Full jump airtime is now mostly the rise (0.63 s). If it still feels floaty, raise rise gravity and jump speed together.
 - Controls for the Retroid: D-pad, hall sticks, face buttons, shoulders. Not yet mapped.
