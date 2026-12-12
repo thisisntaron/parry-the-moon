@@ -111,7 +111,9 @@ func _build_home(screen: Vector2) -> Control:
 	c.size = screen
 	_label("PARRY\nTHE MOON", Vector2(0.0, 36.0), Vector2(screen.x, 70.0), 24, c)
 	home_coins = _label("", Vector2(0.0, 130.0), Vector2(screen.x, 40.0), 16, c)
-	var play := _button("PLAY", Vector2(screen.x / 2.0 - 70.0, 190.0), Vector2(140.0, 40.0), c)
+	# ARCADE is the original endless mode (main.tscn) with the old rules: jump only by parrying, perfect parry boost.
+	# The new rules (normal jump, same height every parry) live in the sprite checker until levels exist.
+	var play := _button("ARCADE", Vector2(screen.x / 2.0 - 70.0, 190.0), Vector2(140.0, 40.0), c)
 	play.add_theme_font_size_override("font_size", 24)
 	play.pressed.connect(_play)
 	var shop_button := _button("SHOP", Vector2(screen.x / 2.0 - 70.0, 240.0), Vector2(140.0, 32.0), c)

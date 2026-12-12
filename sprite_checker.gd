@@ -6,8 +6,8 @@ extends Node2D
 # Rules being tested (Dec 2026): he has a normal jump. Pressing jump on the ground shows a quick
 # crouch (the pre jump frame), then he takes off. Let go of jump early for a shorter hop. Landing
 # shows the same crouch frame for a moment as a squash.
-# Parry an enemy while airborne and the parry kicks him up (a perfect parry, early in the window,
-# kicks harder). A ground parry still defeats things but does not launch him. Miss and you eat a
+# Parry an enemy while airborne and the parry kicks him up, always to the same height (a perfect
+# parry, early in the window, still counts and bursts bigger, but gives no extra height for now). A ground parry still defeats things but does not launch him. Miss and you eat a
 # short cooldown (he greys out). Get touched while not parrying and you get knocked back.
 #
 # Parry rule (old, still here until enemies get wind ups): on the ground, a parry catches anything
@@ -79,10 +79,9 @@ const BODY := Rect2(-9.0, -30.0, 18.0, 30.0)
 @export var parry_window := 0.15      # seconds a parry stays active
 @export var perfect_window := 0.06    # the first slice of the window that counts as perfect
 @export var cooldown_time := 0.25     # lockout after a parry that hit nothing
-@export var perfect_boost := 500.0 * Metrics.K
-@export var normal_boost := 300.0 * Metrics.K
+@export var parry_boost := 300.0 * Metrics.K   # launch speed of an air parry (perfect or not, for predictable platforming)
 @export var rise_gravity := 400.0 * Metrics.K   # while going up
-@export var fall_gravity := 260.0 * Metrics.K   # while going down (lower is floatier)
+@export var fall_weight := 1.5   # falling gravity as a multiple of rising gravity (higher falls faster, less floaty)
 @export var jump_height := 1.0       # multiplies how high a parry sends him (1.0 is the real game's number)
 # The normal jump. Height is in pixels (his feet rise this far on a full, held jump; he is 32 tall).
 @export var hop_height := 112.0
@@ -130,6 +129,7 @@ var jump_label: Label
 var hop_label: Label
 var crouch_label: Label
 var land_label: Label
+var fall_label: Label
 var air_label: Label
 var stats_label: Label
 var state_label: Label
@@ -264,7 +264,7 @@ func _make_enemy(kind: String, at: Vector2) -> Dictionary:
 
 func _build_balloons() -> void:
 	# a zigzag ladder up the sky: jump up onto the first one, then a normal parry reaches the next one
-	# or two and a perfect parry skips ahead. The first sits low enough that a full jump clears its top.
+	# (every air parry launches the same height). The first sits low enough that a full jump clears its top.
 	var xs := [110.0, 215.0, 120.0, 210.0, 130.0, 200.0, 150.0]
 	for i in xs.size():
 		_make_enemy("balloon", Vector2(xs[i], GROUND_Y - 60.0 - 130.0 * i))
@@ -314,6 +314,7 @@ func _build_hud() -> void:
 		["hop", 178.0, func(d): _change_hop(d * 8.0)],
 		["crouch", 206.0, func(d): _change_crouch(d * 0.01)],
 		["land", 234.0, func(d): _change_land(d * 0.01)],
+		["fall", 262.0, func(d): _change_fall(d * 0.1)],
 	]
 	for r in rows:
 		var y: float = r[1]
@@ -332,6 +333,7 @@ func _build_hud() -> void:
 			"hop": hop_label = lab
 			"crouch": crouch_label = lab
 			"land": land_label = lab
+			"fall": fall_label = lab
 
 	state_label = _label(Vector2(0.0, screen.y - 142.0), Vector2(screen.x, 22.0), root)
 
@@ -411,6 +413,11 @@ func _change_land(amount: float) -> void:
 	_refresh_labels()
 
 
+func _change_fall(amount: float) -> void:
+	fall_weight = clampf(snappedf(fall_weight + amount, 0.1), 0.5, 4.0)
+	_refresh_labels()
+
+
 func _refresh_labels() -> void:
 	speed_label.text = "Run speed: %d" % int(run_speed)
 	frame_label.text = "Frame time: %.2f s" % frame_time
@@ -419,6 +426,7 @@ func _refresh_labels() -> void:
 	hop_label.text = "Jump height: %d px" % int(hop_height)
 	crouch_label.text = "Pre jump: %.2f s" % prejump_time
 	land_label.text = "Land squash: %.2f s" % land_time
+	fall_label.text = "Fall weight: %.1fx" % fall_weight
 	air_label.text = "Air control: %d%%" % int(air_control * 100.0)
 	stats_label.text = "Parries %d  Perfect %d  Hits %d" % [parries, perfects, hits]
 
@@ -617,7 +625,7 @@ func _parried(e: Dictionary) -> void:
 	# Only an air parry launches him. A ground parry (or one during the pre jump crouch) just defeats it.
 	# A jump's height goes with its launch speed squared, so the height setting scales speed by its square root.
 	if not _grounded():
-		velocity.y = minf(velocity.y, -(perfect_boost if perfect else normal_boost) * sqrt(jump_height))
+		velocity.y = minf(velocity.y, -parry_boost * sqrt(jump_height))
 		hopping = false   # a parry launch is not cut short by letting go of jump
 	parries += 1
 	if perfect:
@@ -705,9 +713,9 @@ func _physics_process(delta: float) -> void:
 	else:
 		velocity.x = move_toward(velocity.x, 0.0, brake * air * delta)
 
-	# gravity: lighter on the way up, floatier on the way down, nothing while standing on the ground
+	# gravity: rise_gravity on the way up, heavier (times fall_weight) on the way down, none on the ground
 	if not _grounded():
-		velocity.y += (rise_gravity if velocity.y < 0.0 else fall_gravity) * delta
+		velocity.y += (rise_gravity if velocity.y < 0.0 else rise_gravity * fall_weight) * delta
 	hero.position.x = clampf(hero.position.x + velocity.x * delta, 16.0, WORLD_WIDTH - 16.0)
 	if hero.position.x <= 16.0 or hero.position.x >= WORLD_WIDTH - 16.0:
 		velocity.x = 0.0   # hitting the end of the room stops him

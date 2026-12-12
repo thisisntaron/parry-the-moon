@@ -18,6 +18,9 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
   - Parry color DECIDED: PINK (ec8da1) is reserved for parryable attacks and projectiles only.
     Everything else (enemies, world, UI) stays in the blues (ICE, AQUA, TEAL, DEEP, NAVY). Keep this in mind while remaking enemies.
   - A parry launches him upward only if he is already airborne. Ground parry still defeats/deflects, no launch.
+  - Every air parry launches to the SAME height (Dec 12 2026): a perfect parry gives no extra height for now,
+    because predictable platforming needs a consistent height. Perfect still counts and bursts bigger. May rework later.
+  - Falling is heavier than rising for everything (fall_weight), so jumps feel less floaty.
   - A whiffed parry (hit nothing) has a recovery window where he is vulnerable.
 - Sprite checker (Dec 12 2026): has a real JUMP button now. Pressing jump on the ground shows the pre jump frame
   as a quick crouch, then he takes off; letting go early gives a short hop. Landing reuses the pre jump frame as a squash.
@@ -25,8 +28,9 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
   (parry anything in the box, in the air only things below his feet) until enemies get wind ups.
   Every hero frame except dead is wired (no death yet, on purpose while testing).
 - Hero art (Dec 12 2026): new 32x32 body sheet with the sword as its own layer (see Numbers). Pink skin is fine (Aaron decided).
-- The old endless mode (main.tscn, enemies, zones, upgrades, shop, cheats) still exists and works.
-  It has not been ported to the new hero or the new rules.
+- ARCADE MODE (decided Dec 12 2026): the original endless mode (main.tscn, enemies, zones, upgrades, shop, cheats)
+  stays as a just-for-fun arcade mode with the OLD rules (jump only by parrying, perfect parry boost, old gravity).
+  The home screen button is now ARCADE. New rules and tuning do not apply to it. It will get the new sprites later.
 
 ## Target hardware (changed Dec 2026)
 - Main target: Retroid Pocket Duo Lite Plus (Android dual screen clamshell). Aaron has ordered it, not yet arrived.
@@ -45,7 +49,7 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
   no em or en dashes, emoticons are fine outside school and work.
 
 ## Deploying
-- Web: GitHub Pages, https://thisisntaron.github.io/parry-the-moon/ . Cache bust with ?v=N (last told: ?v=57).
+- Web: GitHub Pages, https://thisisntaron.github.io/parry-the-moon/ . Cache bust with ?v=N (last told: ?v=58).
   The Godot project and the web export both live at the repo root. Export web to a temp dir, then copy ONLY index.pck into
   the repo (Aaron's custom index.html, index.js, index.wasm with the tilt shell stay as they are). Commit source plus pck, push.
 - Android: .github/workflows/build-android.yml builds a debug signed APK on every push that changes game files and
@@ -70,14 +74,15 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
 - Controls (sprite checker): run = arrows / A D / D-pad / left stick. Jump = Space, Up, W, gamepad A, JUMP pad.
   Parry = Z, X, J, gamepad B or X, PARRY pad. Retroid mapping still to confirm when it arrives.
 - Jump numbers (sprite checker, all tunable live except the last three): jump height 112 px (full held jump, he is 32 tall),
-  pre jump crouch 0.05 s, landing squash 0.08 s, jump_cut 0.55 (a tap is about 32 px), jump buffer 0.1 s,
-  squash only on falls faster than 60 px/s. Gravity is shared with the parry launch (rise 400K, fall 260K), so a full
-  jump is about 1.4 s in the air. First balloon sits 60 px up so a full jump can air parry it.
+  pre jump crouch 0.05 s, landing squash 0.08 s, fall weight 1.5x, jump_cut 0.55 (a tap is about 32 px),
+  jump buffer 0.1 s, squash only on falls faster than 60 px/s. Gravity: rise 400K (about 569 px/s2), fall = rise x
+  fall weight. A full jump is about 1.13 s in the air. Air parry launch: parry_boost 300K (about 427 px/s), about 160 px
+  of rise at 100% (perfect or not). First balloon 60 px up; ladder spacing 130 px, climbable with normal parries.
 
 ## Where things are
 - Home screen: menu.gd (title, shop, cheats, TESTS pages built in code). TESTS is a list of name and scene pairs, one line per test.
 - Sprite checker: sprite_checker.gd and .tscn. Hero run and parry-jump test room with critters, birds and a balloon ladder.
-  Live tuners: run speed, frame time, parry window, jump height, air control. BOXES button shows hitboxes.
+  Live tuners: run speed, frame time, parry window, parry launch, air control, jump height, pre jump, land squash, fall weight. BOXES button shows hitboxes.
   Aaron's chosen values so far: run speed 150, frame time 0.15 (set as defaults).
 - Real game: main.tscn, player.gd, enemy.gd (10 kinds), spawner.gd, zones.gd, upgrades.gd, cheats.gd (godmode and END button).
 - Tests: no formal suite for Godot. Headless scripts under /tmp (may be gone), run with `--headless -s script.gd`.
@@ -93,7 +98,7 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
 - Parry numbers: wind up length per enemy, parry window, whiff recovery time.
 - Enemies all need remaking with wind up and attack frames in the parry color.
 - Pick final numbers once Aaron finishes tuning: jump height, pre jump, land squash, parry launch, air control.
-- Is a 1.4 s full jump too floaty? Fall gravity was tuned for parry climbing; the normal jump may want its own.
+- Full jump airtime is now mostly the rise (0.63 s). If it still feels floaty, raise rise gravity and jump speed together.
 - Controls for the Retroid: D-pad, hall sticks, face buttons, shoulders. Not yet mapped.
 - Real layout for a vertical climb on a landscape screen (camera design).
 - Redraw all old art at 32x32, piece by piece (swordsman first). Disarmed frame, jet firing frame, logo still to do.
