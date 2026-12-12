@@ -3,16 +3,20 @@ extends Node2D
 # The sprite checker: a test room for trying the hero and a few enemies. It is not part of a level.
 # Everything is built here in code, so the scene file only needs this script.
 #
-# The rule being tested: he can only jump by parrying. Parry an enemy and the parry kicks him up
-# (a perfect parry, early in the window, kicks harder). Miss and you eat a short cooldown. Get
-# touched while not parrying and you get knocked back.
+# Rules being tested (Dec 2026): he has a normal jump. Pressing jump on the ground shows a quick
+# crouch (the pre jump frame), then he takes off. Let go of jump early for a shorter hop. Landing
+# shows the same crouch frame for a moment as a squash.
+# Parry an enemy while airborne and the parry kicks him up (a perfect parry, early in the window,
+# kicks harder). A ground parry still defeats things but does not launch him. Miss and you eat a
+# short cooldown (he greys out). Get touched while not parrying and you get knocked back.
 #
-# Parry rule: on the ground, a parry catches anything its box touches. In the air, it only catches
-# enemies that are completely below his feet (so you stomp down on them to climb).
+# Parry rule (old, still here until enemies get wind ups): on the ground, a parry catches anything
+# its box touches. In the air, it only catches enemies that are completely below his feet.
 #
-# Controls: arrow keys or A and D to run. Space, Up or Z to parry.
-# On a phone, use the three pads at the bottom. They read touches directly, so you can hold a
-# run pad with one thumb and tap PARRY with the other.
+# Controls: arrow keys or A and D to run. Jump: Space, Up or W. Parry: Z, X or J.
+# Gamepad: D-pad or left stick to run, A (bottom face button) to jump, B or X to parry.
+# On a phone, use the four pads at the bottom. They read touches directly, so you can hold a
+# run pad with one thumb and tap JUMP or PARRY with the other.
 
 # The hero is built from layers, so the sword is its own sprite and can be swapped or flashed later.
 # hero_body.png: 32x32 frames in a grid of 8 across, 2 down (his feet are on the bottom row of each frame).
@@ -80,6 +84,13 @@ const BODY := Rect2(-9.0, -30.0, 18.0, 30.0)
 @export var rise_gravity := 400.0 * Metrics.K   # while going up
 @export var fall_gravity := 260.0 * Metrics.K   # while going down (lower is floatier)
 @export var jump_height := 1.0       # multiplies how high a parry sends him (1.0 is the real game's number)
+# The normal jump. Height is in pixels (his feet rise this far on a full, held jump; he is 32 tall).
+@export var hop_height := 112.0
+@export var prejump_time := 0.05     # seconds of crouch before takeoff (0.05 is 3 ticks at 60 fps)
+@export var land_time := 0.08        # seconds the crouch frame shows as a squash after landing
+@export var jump_cut := 0.55         # letting go of jump while rising keeps this much of his upward speed
+@export var jump_buffer := 0.1       # a jump pressed this long before landing still happens on landing
+@export var min_land_fall := 60.0    # only falls faster than this (pixels per second) show the landing squash
 @export var air_control := 1.0       # multiplies his speed and steering while in the air (1.0 matches the ground)
 @export var hit_pop := 120.0                     # small hop when something hits him
 @export var hit_push := 160.0                    # sideways shove when something hits him
@@ -99,6 +110,10 @@ var anim_time := 0.0
 var state := State.READY
 var timer := 0.0
 var hurt_timer := 0.0
+var prejump_timer := 0.0    # above 0 while crouching before takeoff
+var land_timer := 0.0       # above 0 while the landing squash shows
+var buffer_timer := 0.0     # above 0 while a jump press is waiting to happen
+var hopping := false        # true while rising from a normal jump (so letting go can cut it short)
 var holding_left := false
 var holding_right := false
 var show_boxes := false
@@ -106,12 +121,15 @@ var parries := 0
 var perfects := 0
 var hits := 0
 var touches := {}           # which pad each finger is on: touch index -> pad
-enum Pad { NONE, LEFT, RIGHT, PARRY }
+enum Pad { NONE, LEFT, RIGHT, JUMP, PARRY }
 var pad_rects := {}
 var speed_label: Label
 var frame_label: Label
 var window_label: Label
 var jump_label: Label
+var hop_label: Label
+var crouch_label: Label
+var land_label: Label
 var air_label: Label
 var stats_label: Label
 var state_label: Label
@@ -245,10 +263,11 @@ func _make_enemy(kind: String, at: Vector2) -> Dictionary:
 
 
 func _build_balloons() -> void:
-	# a zigzag ladder up the sky: a normal parry reaches the next one or two, a perfect parry skips ahead
+	# a zigzag ladder up the sky: jump up onto the first one, then a normal parry reaches the next one
+	# or two and a perfect parry skips ahead. The first sits low enough that a full jump clears its top.
 	var xs := [110.0, 215.0, 120.0, 210.0, 130.0, 200.0, 150.0]
 	for i in xs.size():
-		_make_enemy("balloon", Vector2(xs[i], GROUND_Y - 150.0 - 130.0 * i))
+		_make_enemy("balloon", Vector2(xs[i], GROUND_Y - 60.0 - 130.0 * i))
 
 
 func _spawn_walkers(delta: float) -> void:
@@ -292,6 +311,9 @@ func _build_hud() -> void:
 		["window", 94.0, func(d): _change_window(d * 0.01)],
 		["jump", 122.0, func(d): _change_jump(d * 0.1)],
 		["air", 150.0, func(d): _change_air(d * 0.25)],
+		["hop", 178.0, func(d): _change_hop(d * 8.0)],
+		["crouch", 206.0, func(d): _change_crouch(d * 0.01)],
+		["land", 234.0, func(d): _change_land(d * 0.01)],
 	]
 	for r in rows:
 		var y: float = r[1]
@@ -307,6 +329,9 @@ func _build_hud() -> void:
 			"window": window_label = lab
 			"jump": jump_label = lab
 			"air": air_label = lab
+			"hop": hop_label = lab
+			"crouch": crouch_label = lab
+			"land": land_label = lab
 
 	state_label = _label(Vector2(0.0, screen.y - 142.0), Vector2(screen.x, 22.0), root)
 
@@ -315,12 +340,13 @@ func _build_hud() -> void:
 	var top := screen.y - 112.0
 	pad_rects[Pad.LEFT] = Rect2(8.0, top, 70.0, 96.0)
 	pad_rects[Pad.RIGHT] = Rect2(82.0, top, 70.0, 96.0)
-	pad_rects[Pad.PARRY] = Rect2(160.0, top, 152.0, 96.0)
-	var names := {Pad.LEFT: "<", Pad.RIGHT: ">", Pad.PARRY: "PARRY"}
+	pad_rects[Pad.JUMP] = Rect2(160.0, top, 74.0, 96.0)
+	pad_rects[Pad.PARRY] = Rect2(238.0, top, 74.0, 96.0)
+	var names := {Pad.LEFT: "<", Pad.RIGHT: ">", Pad.JUMP: "JUMP", Pad.PARRY: "PARRY"}
 	for p in pad_rects:
 		var b := _button(names[p], pad_rects[p].position, pad_rects[p].size, root)
 		b.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		b.add_theme_font_size_override("font_size", 24 if p != Pad.PARRY else 20)
+		b.add_theme_font_size_override("font_size", 24 if p == Pad.LEFT or p == Pad.RIGHT else 14)
 
 
 func _button(text: String, pos: Vector2, button_size: Vector2, parent: Node) -> Button:
@@ -370,11 +396,29 @@ func _change_air(amount: float) -> void:
 	_refresh_labels()
 
 
+func _change_hop(amount: float) -> void:
+	hop_height = clampf(hop_height + amount, 16.0, 320.0)
+	_refresh_labels()
+
+
+func _change_crouch(amount: float) -> void:
+	prejump_time = clampf(snappedf(prejump_time + amount, 0.01), 0.0, 0.2)
+	_refresh_labels()
+
+
+func _change_land(amount: float) -> void:
+	land_time = clampf(snappedf(land_time + amount, 0.01), 0.0, 0.3)
+	_refresh_labels()
+
+
 func _refresh_labels() -> void:
 	speed_label.text = "Run speed: %d" % int(run_speed)
 	frame_label.text = "Frame time: %.2f s" % frame_time
 	window_label.text = "Parry window: %.2f s" % parry_window
-	jump_label.text = "Jump height: %d%%" % int(jump_height * 100.0)
+	jump_label.text = "Parry launch: %d%%" % int(jump_height * 100.0)
+	hop_label.text = "Jump height: %d px" % int(hop_height)
+	crouch_label.text = "Pre jump: %.2f s" % prejump_time
+	land_label.text = "Land squash: %.2f s" % land_time
 	air_label.text = "Air control: %d%%" % int(air_control * 100.0)
 	stats_label.text = "Parries %d  Perfect %d  Hits %d" % [parries, perfects, hits]
 
@@ -399,16 +443,21 @@ func _touch(index: int, pressed: bool, pos: Vector2) -> void:
 		touches[index] = p
 		if p == Pad.PARRY:
 			_start_parry()
+		elif p == Pad.JUMP:
+			_press_jump()
 	else:
 		touches.erase(index)
 	_read_pads()
 
 
-# A finger that slides from one run pad to the other changes direction. Sliding onto PARRY does not parry.
+# A finger that slides from one run pad to the other changes direction. Sliding onto PARRY or JUMP
+# does not press them, but a finger that started on JUMP keeps holding it while it stays there.
 func _drag(index: int, pos: Vector2) -> void:
 	if touches.has(index):
 		var p := _pad_at(pos)
-		touches[index] = p if p != Pad.PARRY else Pad.NONE
+		if p == Pad.PARRY or (p == Pad.JUMP and touches[index] != Pad.JUMP):
+			p = Pad.NONE
+		touches[index] = p
 		_read_pads()
 
 
@@ -427,15 +476,80 @@ func _input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and touches.has(-1):
 		_drag(-1, event.position)
 	elif event is InputEventKey and event.pressed and not event.echo:
-		if event.keycode in [KEY_SPACE, KEY_UP, KEY_Z]:
+		if event.keycode in JUMP_KEYS:
+			_press_jump()
+		elif event.keycode in PARRY_KEYS:
 			_start_parry()
+	elif event is InputEventJoypadButton and event.pressed:
+		if event.button_index == JOY_BUTTON_A:
+			_press_jump()
+		elif event.button_index in [JOY_BUTTON_B, JOY_BUTTON_X]:
+			_start_parry()
+
+
+const JUMP_KEYS := [KEY_SPACE, KEY_UP, KEY_W]
+const PARRY_KEYS := [KEY_Z, KEY_X, KEY_J]
 
 
 # -1 for left, 1 for right, 0 for neither (both at once cancel out).
 func _steer() -> float:
-	var left := holding_left or Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A)
-	var right := holding_right or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D)
+	var stick := Input.get_joy_axis(0, JOY_AXIS_LEFT_X)
+	var left := holding_left or Input.is_key_pressed(KEY_LEFT) or Input.is_key_pressed(KEY_A) \
+		or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_LEFT) or stick < -0.5
+	var right := holding_right or Input.is_key_pressed(KEY_RIGHT) or Input.is_key_pressed(KEY_D) \
+		or Input.is_joy_button_pressed(0, JOY_BUTTON_DPAD_RIGHT) or stick > 0.5
 	return float(int(right) - int(left))
+
+
+# True while any jump input is held down (used to cut a jump short when you let go early).
+func _jump_held() -> bool:
+	if touches.values().has(Pad.JUMP) or Input.is_joy_button_pressed(0, JOY_BUTTON_A):
+		return true
+	for k in JUMP_KEYS:
+		if Input.is_key_pressed(k):
+			return true
+	return false
+
+
+# ---------- the jump
+
+# A press only asks for a jump. It happens on the next tick he is on the ground (right away, or
+# when he lands within the buffer time).
+func _press_jump() -> void:
+	buffer_timer = jump_buffer
+
+
+# The launch speed that makes his feet rise hop_height pixels: height = speed squared / (2 * gravity).
+func _hop_speed() -> float:
+	return sqrt(2.0 * rise_gravity * hop_height)
+
+
+func _update_jump(delta: float) -> void:
+	buffer_timer = maxf(buffer_timer - delta, 0.0)
+	if prejump_timer > 0.0:
+		prejump_timer -= delta
+		if prejump_timer <= 0.0:
+			_take_off()
+	elif buffer_timer > 0.0 and _grounded():
+		buffer_timer = 0.0
+		land_timer = 0.0
+		if prejump_time > 0.0:
+			prejump_timer = prejump_time
+		else:
+			_take_off()
+	# let go while rising from a normal jump: keep only part of the upward speed, for a short hop
+	if hopping and velocity.y < 0.0 and not _jump_held():
+		velocity.y *= jump_cut
+		hopping = false
+	if velocity.y >= 0.0:
+		hopping = false
+
+
+func _take_off() -> void:
+	prejump_timer = 0.0
+	velocity.y = -_hop_speed()
+	feet_y -= 0.01   # lift off the ground so _grounded() is false from this tick on
+	hopping = true
 
 
 # ---------- the parry
@@ -500,8 +614,11 @@ func _update_parry(delta: float) -> void:
 
 func _parried(e: Dictionary) -> void:
 	var perfect := _parry_is_perfect()
-	# a jump's height goes with its launch speed squared, so the height setting scales speed by its square root
-	velocity.y = minf(velocity.y, -(perfect_boost if perfect else normal_boost) * sqrt(jump_height))
+	# Only an air parry launches him. A ground parry (or one during the pre jump crouch) just defeats it.
+	# A jump's height goes with its launch speed squared, so the height setting scales speed by its square root.
+	if not _grounded():
+		velocity.y = minf(velocity.y, -(perfect_boost if perfect else normal_boost) * sqrt(jump_height))
+		hopping = false   # a parry launch is not cut short by letting go of jump
 	parries += 1
 	if perfect:
 		perfects += 1
@@ -567,6 +684,9 @@ func _hurt(e: Dictionary) -> void:
 	var away := signf(hero.position.x - (e["node"] as Node2D).position.x)
 	velocity.x = (away if away != 0.0 else -facing) * hit_push
 	velocity.y = minf(velocity.y, -hit_pop)
+	prejump_timer = 0.0   # getting hit cancels a jump that was about to happen
+	hopping = false
+	feet_y = minf(feet_y, GROUND_Y - 0.01)
 	_kill(e, Palette.WHITE, false)
 	_refresh_labels()
 
@@ -591,12 +711,18 @@ func _physics_process(delta: float) -> void:
 	hero.position.x = clampf(hero.position.x + velocity.x * delta, 16.0, WORLD_WIDTH - 16.0)
 	if hero.position.x <= 16.0 or hero.position.x >= WORLD_WIDTH - 16.0:
 		velocity.x = 0.0   # hitting the end of the room stops him
+	var was_airborne := feet_y < GROUND_Y
 	feet_y += velocity.y * delta
 	if feet_y >= GROUND_Y and velocity.y >= 0.0:
 		feet_y = GROUND_Y
+		# landing: show the crouch frame for a moment as a squash (skip tiny drops)
+		if was_airborne and velocity.y > min_land_fall:
+			land_timer = land_time
 		velocity.y = 0.0
 	hero.position.y = feet_y
+	land_timer = maxf(land_timer - delta, 0.0)
 
+	_update_jump(delta)
 	_update_parry(delta)
 	_update_enemies(delta)
 	hurt_timer = maxf(hurt_timer - delta, 0.0)
@@ -632,9 +758,15 @@ func _animate(delta: float) -> void:
 	elif state == State.PARRY:
 		_set_frame(FRAME_GROUND_PARRY if grounded else FRAME_AIR_PARRY)
 		label = ("GROUND " if grounded else "AIR ") + ("PARRY (perfect)" if _parry_is_perfect() else "PARRY")
+	elif prejump_timer > 0.0:
+		_set_frame(FRAME_PRE_JUMP)
+		label = "PRE JUMP"
 	elif not grounded:
 		_set_frame(FRAME_JUMP if velocity.y < 0.0 else FRAME_FALL)
 		label = "RISING" if velocity.y < 0.0 else "FALLING"
+	elif land_timer > 0.0:
+		_set_frame(FRAME_PRE_JUMP)
+		label = "LAND"
 	elif absf(velocity.x) > 8.0:
 		# the four run frames take turns in order, faster the closer he is to top speed
 		anim_time += delta * clampf(absf(velocity.x) / run_speed, 0.4, 1.0)
