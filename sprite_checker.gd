@@ -14,16 +14,47 @@ extends Node2D
 # On a phone, use the three pads at the bottom. They read touches directly, so you can hold a
 # run pad with one thumb and tap PARRY with the other.
 
-const HERO_SHEET := "res://art/hero.png"
-# One row of 6 frames, each 53 wide and 44 tall: idle, parry (with the sword smear), then 4 run frames.
-const HERO_HFRAMES := 6
-const FRAME_IDLE := 0
-const FRAME_PARRY := 1
-const FRAME_RUN_FIRST := 2   # the run cycle is frames 2 to 5
+# The hero is built from layers, so the sword is its own sprite and can be swapped or flashed later.
+# hero_body.png: 32x32 frames in a grid of 8 across, 2 down (his feet are on the bottom row of each frame).
+const HERO_BODY := "res://art/hero_body.png"
+const SWORD_ART := "res://art/sword.png"            # 32x32, blade pointing right; turned in 90 degree steps only
+const HAND_ART := "res://art/hero_hand.png"         # same grid as the body: just the hand pixels that grip the hilt
+const AIR_SMEAR_ART := "res://art/hero_air_smear.png"
+const BODY_HFRAMES := 8
+const BODY_VFRAMES := 2
+# Frame numbers in hero_body.png, in the order Aaron drew them.
+const FRAME_DEAD := 0
+const FRAME_IDLE := 1
+const FRAME_GROUND_PARRY := 2
+const FRAME_HURT := 3
+const FRAME_PRE_JUMP := 4
+const FRAME_JUMP := 5
+const FRAME_FALL := 6
+const FRAME_AIR_PARRY := 7
+const FRAME_RUN_FIRST := 8   # the run cycle is frames 8 to 11 (second row)
 const RUN_FRAMES := 4
-# His feet are on row 32 of the 44 tall frame, so the art is slid up to put them on the node.
-const FEET_ROW := 32.0
-const FRAME_HEIGHT := 44.0
+# Where the sword goes in each body frame, measured from Aaron's with-sword sheet.
+# [center x, center y] from his feet, turn in degrees (clockwise), and whether it sits in front of the body.
+# An empty entry hides the sword (in the air parry the blade is part of the smear).
+const SWORD_POSE := [
+	[Vector2(10, -12), 90, false],    # dead: stuck in the ground
+	[Vector2(0, -12), 0, true],       # idle
+	[Vector2(9, -21), 270, true],     # ground parry: blade up
+	[Vector2(-3, -16), 0, true],      # hurt
+	[Vector2(0, -26), 270, true],     # pre jump
+	[Vector2(-10, -30), 180, false],  # jump: held overhead, pointing back
+	[Vector2(-14, -8), 90, false],    # fall: pointing down
+	[],                               # air parry: hidden, the smear draws the blade
+	[Vector2(-1, -20), 0, true],      # run 1
+	[Vector2(2, -12), 0, true],       # run 2
+	[Vector2(13, -28), 270, false],   # run 3
+	[Vector2(0, -13), 0, true],       # run 4
+]
+# Top left corner of the air parry smear, from his feet.
+const AIR_SMEAR_AT := Vector2(-28, -28)
+const HERO_HEIGHT := 32.0
+const HURT_TIME := 0.6        # how long he blinks and cannot be hit again
+const HURT_POSE_TIME := 0.3   # how long the hurt frame shows after a hit (the blinking lasts longer)
 
 const WORLD_WIDTH := 1280.0    # wider than the screen, so the camera has something to follow
 const GROUND_Y := 420.0        # the top edge of the ground
@@ -53,7 +84,12 @@ const BODY := Rect2(-9.0, -30.0, 18.0, 30.0)
 @export var hit_pop := 120.0                     # small hop when something hits him
 @export var hit_push := 160.0                    # sideways shove when something hits him
 
-var hero: Sprite2D
+var hero: Node2D          # sits at his feet; holds the camera and the art rig
+var rig: Node2D           # the art; its x scale flips to -1 when he faces left
+var body_sprite: Sprite2D
+var sword_sprite: Sprite2D
+var hand_sprite: Sprite2D
+var smear_sprite: Sprite2D
 var camera: Camera2D
 var debug: Node2D
 var velocity := Vector2.ZERO
@@ -133,20 +169,46 @@ func _build_world() -> void:
 
 
 func _build_hero() -> void:
-	hero = Sprite2D.new()
-	hero.texture = load(HERO_SHEET)
-	hero.hframes = HERO_HFRAMES
-	hero.offset = Vector2(0.0, -(FEET_ROW - FRAME_HEIGHT / 2.0))   # puts the feet row on the node
+	hero = Node2D.new()
 	hero.position = Vector2(160.0, GROUND_Y)
 	hero.z_index = 1
 	add_child(hero)
+	rig = Node2D.new()
+	hero.add_child(rig)
+	# Layers, back to front: sword (when behind), body, sword (when in front), hand, smear.
+	sword_sprite = Sprite2D.new()
+	sword_sprite.texture = load(SWORD_ART)   # centered, so a 90 degree turn keeps every pixel on the grid
+	rig.add_child(sword_sprite)
+	body_sprite = Sprite2D.new()
+	body_sprite.texture = load(HERO_BODY)
+	body_sprite.hframes = BODY_HFRAMES
+	body_sprite.vframes = BODY_VFRAMES
+	body_sprite.centered = false
+	body_sprite.offset = Vector2(-16.0, -32.0)   # feet (bottom middle of the frame) on the node
+	rig.add_child(body_sprite)
+	hand_sprite = Sprite2D.new()
+	hand_sprite.texture = load(HAND_ART)
+	hand_sprite.hframes = BODY_HFRAMES
+	hand_sprite.vframes = BODY_VFRAMES
+	hand_sprite.centered = false
+	hand_sprite.offset = body_sprite.offset
+	hand_sprite.z_index = 2
+	rig.add_child(hand_sprite)
+	smear_sprite = Sprite2D.new()
+	smear_sprite.texture = load(AIR_SMEAR_ART)
+	smear_sprite.centered = false
+	smear_sprite.position = AIR_SMEAR_AT
+	smear_sprite.z_index = 3
+	smear_sprite.visible = false
+	rig.add_child(smear_sprite)
+	_set_frame(FRAME_IDLE)
 	camera = Camera2D.new()
 	camera.limit_left = 0
 	camera.limit_right = int(WORLD_WIDTH)
 	camera.limit_bottom = 568
 	camera.limit_top = int(SKY_TOP)
 	hero.add_child(camera)
-	camera.position = Vector2(0.0, -FRAME_HEIGHT / 2.0)
+	camera.position = Vector2(0.0, -HERO_HEIGHT / 2.0)
 	debug = Node2D.new()
 	debug.z_index = 5
 	debug.draw.connect(_draw_boxes)
@@ -501,7 +563,7 @@ func _update_enemies(delta: float) -> void:
 
 func _hurt(e: Dictionary) -> void:
 	hits += 1
-	hurt_timer = 0.6
+	hurt_timer = HURT_TIME
 	var away := signf(hero.position.x - (e["node"] as Node2D).position.x)
 	velocity.x = (away if away != 0.0 else -facing) * hit_push
 	velocity.y = minf(velocity.y, -hit_pop)
@@ -545,24 +607,42 @@ func _physics_process(delta: float) -> void:
 		debug.queue_redraw()
 
 
+# Shows one body frame and puts the sword, hand and smear where that frame needs them.
+func _set_frame(f: int) -> void:
+	body_sprite.frame = f
+	hand_sprite.frame = f
+	smear_sprite.visible = f == FRAME_AIR_PARRY
+	var pose: Array = SWORD_POSE[f]
+	sword_sprite.visible = not pose.is_empty()
+	if pose.is_empty():
+		return
+	sword_sprite.position = pose[0]
+	sword_sprite.rotation_degrees = pose[1]
+	sword_sprite.z_index = 1 if pose[2] else -1
+
+
 func _animate(delta: float) -> void:
-	hero.flip_h = facing < 0.0
-	hero.modulate = Color(1, 1, 1, 1) if state != State.COOLDOWN else Color(0.7, 0.7, 0.7, 1)
+	rig.scale.x = -1.0 if facing < 0.0 else 1.0   # mirrors body, sword and smear together
+	rig.modulate = Color(1, 1, 1, 1) if state != State.COOLDOWN else Color(0.7, 0.7, 0.7, 1)
 	var label := ""
-	if state == State.PARRY:
-		hero.frame = FRAME_PARRY
-		label = "PARRY (perfect)" if _parry_is_perfect() else "PARRY"
-	elif not _grounded():
-		hero.frame = FRAME_IDLE
+	var grounded := _grounded()
+	if hurt_timer > HURT_TIME - HURT_POSE_TIME:
+		_set_frame(FRAME_HURT)
+		label = "HURT"
+	elif state == State.PARRY:
+		_set_frame(FRAME_GROUND_PARRY if grounded else FRAME_AIR_PARRY)
+		label = ("GROUND " if grounded else "AIR ") + ("PARRY (perfect)" if _parry_is_perfect() else "PARRY")
+	elif not grounded:
+		_set_frame(FRAME_JUMP if velocity.y < 0.0 else FRAME_FALL)
 		label = "RISING" if velocity.y < 0.0 else "FALLING"
 	elif absf(velocity.x) > 8.0:
 		# the four run frames take turns in order, faster the closer he is to top speed
 		anim_time += delta * clampf(absf(velocity.x) / run_speed, 0.4, 1.0)
-		hero.frame = FRAME_RUN_FIRST + int(anim_time / frame_time) % RUN_FRAMES
+		_set_frame(FRAME_RUN_FIRST + int(anim_time / frame_time) % RUN_FRAMES)
 		label = "RUN"
 	else:
 		anim_time = 0.0
-		hero.frame = FRAME_IDLE
+		_set_frame(FRAME_IDLE)
 		label = "IDLE"
 	if state == State.COOLDOWN:
 		label += " (cooldown)"

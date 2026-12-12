@@ -20,7 +20,8 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
   - A parry launches him upward only if he is already airborne. Ground parry still defeats/deflects, no launch.
   - A whiffed parry (hit nothing) has a recovery window where he is vulnerable.
 - The sprite checker code still uses the OLD rules (parry to jump, parry anything in the box). Needs a rework.
-- Current hero art (art/hero.png, the one live on GitHub) is fine as a starter character for practice.
+  It now draws the new hero: hurt, ground parry, air parry, jump (rising), fall, run and idle are wired.
+- Hero art (Dec 12 2026): new 32x32 body sheet with the sword as its own layer (see Numbers). Pink skin is fine (Aaron decided).
 - The old endless mode (main.tscn, enemies, zones, upgrades, shop, cheats) still exists and works.
   It has not been ported to the new hero or the new rules.
 
@@ -41,7 +42,7 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
   no em or en dashes, emoticons are fine outside school and work.
 
 ## Deploying
-- Web: GitHub Pages, https://thisisntaron.github.io/parry-the-moon/ . Cache bust with ?v=N (last told: ?v=55).
+- Web: GitHub Pages, https://thisisntaron.github.io/parry-the-moon/ . Cache bust with ?v=N (last told: ?v=56).
   The Godot project and the web export both live at the repo root. Export web to a temp dir, then copy ONLY index.pck into
   the repo (Aaron's custom index.html, index.js, index.wasm with the tilt shell stay as they are). Commit source plus pck, push.
 - Android: .github/workflows/build-android.yml builds a debug signed APK on every push that changes game files and
@@ -52,12 +53,17 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
 ## Numbers that matter
 - Viewport 320x568 (stretch mode viewport), window override 360x640. Android uses aspect "keep" and landscape orientation.
 - metrics.gd: `K = 320/225` scales speeds, gravity, distances. `ART = 2.0` scales old 16x16 art up 2x.
-  New art is 32x32 (hero cells are 53x44 with the sword smear). When a piece is redrawn at 32, set its art scale to 1
+  New art is 32x32. When a piece is redrawn at 32, set its art scale to 1
   and adjust its hitbox and offsets.
 - Palette (12): MAROON 710042, CRIMSON ae2850, ROSE e5587b, PINK ec8da1, BLUSH fbccdc, WHITE ffffff, ICE 95eef4,
   AQUA 78d3d8, TEAL 00b5ae, DEEP 017c83, NAVY 005465, BLACK 000000.
 - Pixel art rules: no small angle rotation (jaggies); 90 degree turns and flips are clean; hitboxes a bit smaller than art.
-- Hero sheet art/hero.png: 6 frames of 53x44 in a row: idle, parry (with smear), 4 run frames. Feet on row 32.
+- Hero (sprite checker): layered, built in code. art/hero_body.png is 32x32 frames, 8 across and 2 down:
+  dead, idle, ground parry, hurt, pre jump, jump, fall, air parry, then 4 run frames. Feet on the bottom row.
+  art/sword.png (32x32, blade right) is its own sprite, only turned in 90 degree steps. SWORD_POSE in sprite_checker.gd
+  holds its spot, turn and front/behind per frame (measured from Aaron's with-sword sheet, kept in art/source/).
+  art/hero_hand.png draws the gripping hand over the hilt. art/hero_air_smear.png is the air parry smear (it draws the blade).
+  Hitbox stays BODY (18x30) no matter what the sword does. The old art/hero.png (53x44) is no longer used.
 
 ## Where things are
 - Home screen: menu.gd (title, shop, cheats, TESTS pages built in code). TESTS is a list of name and scene pairs, one line per test.
@@ -69,15 +75,10 @@ parries everything. Aaron draws all the art himself on an iPad (12 color palette
   3DS host tests live in 3ds/parry/test (frozen).
 
 ## To do: hero frames (Aaron is drawing these)
-- [ ] Idle
-- [ ] Walk cycle
-- [ ] Jump
-- [ ] Fall
-- [ ] Airborne parry
-- [ ] Ground parry
-- [ ] Hurt
-- [ ] Death
-- [ ] Whiff recovery (missed parry)
+- [x] Idle, run cycle (4), jump, fall, air parry (with smear), ground parry, hurt, death, pre jump (all in, Dec 12 2026)
+- [ ] Whiff recovery (missed parry). For now cooldown just greys him out.
+- Not shown yet because the code has no such moment: dead (no death in the sprite checker) and pre jump
+  (no jump button yet; the checker still jumps by parrying).
 
 ## Open questions and ideas
 - What is the ground parry for, beyond defeating enemies? (No launch on the ground.) Brainstorm later.
